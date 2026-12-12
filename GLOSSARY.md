@@ -48,6 +48,12 @@ _Avoid_: Health, uptime
 A dated message from an admin to **Members** about planned maintenance or an incident, optionally limited to some services. It expires at its end time.
 _Avoid_: Announcement, banner, alert, maintenance notice (a Notice may also be about an incident)
 
+## Media
+
+**Request**:
+A **Member**'s ask for a movie or show to be added to the media server, tracked in the requests app until it is available. Whether it is allowed and approved is decided by the requests app, never by Foyer.
+_Avoid_: Order, ticket, media request
+
 ## Apps
 
 **Portal**:
