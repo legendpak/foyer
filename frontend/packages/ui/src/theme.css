@@ -100,5 +100,10 @@
 
 	[data-slot='toast'] {
 		background: var(--ui-muted);
+
+		/* web.css fills these with --ui-muted, which is the toast's own color here. */
+		& :is([data-slot='toast-close'], [data-slot='toast-action']):hover {
+			background: color-mix(in oklab, var(--ui-foreground) 12%, var(--ui-muted));
+		}
 	}
 }
