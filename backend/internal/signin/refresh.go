@@ -36,9 +36,9 @@ type refresh struct {
 // longer, so that a copied session doesn't stay hidden from the identity
 // provider, which ends a sign-in when a spent token comes back.
 //
-// After ErrUnavailable, or the error of ctx, try the same tokens again: they
-// work unless the identity provider's answer was lost. After any other error
-// the sign-in is over.
+// After ErrUnavailable, or the error of ctx, try the same tokens again soon.
+// They work unless the refresh token was spent but the answer was lost or
+// couldn't be checked. After any other error the sign-in is over.
 func (c *Client) Refresh(ctx context.Context, tokens Tokens) (Tokens, error) {
 	if !c.due(tokens) {
 		return tokens, nil
@@ -49,10 +49,10 @@ func (c *Client) Refresh(ctx context.Context, tokens Tokens) (Tokens, error) {
 			delete(c.refreshes, spent)
 		}
 	}
-	r, ok := c.refreshes[tokens.Refresh]
+	r, ok := c.refreshes[tokens.RefreshToken]
 	if !ok {
 		r = &refresh{done: make(chan struct{})}
-		c.refreshes[tokens.Refresh] = r
+		c.refreshes[tokens.RefreshToken] = r
 		// Not tied to this call: if its request goes away, the token is spent
 		// all the same.
 		go c.run(context.WithoutCancel(ctx), r, tokens)
@@ -89,7 +89,7 @@ func (c *Client) run(ctx context.Context, r *refresh, tokens Tokens) {
 	defer c.mu.Unlock()
 	r.next, r.err = next, err
 	if err != nil {
-		delete(c.refreshes, tokens.Refresh)
+		delete(c.refreshes, tokens.RefreshToken)
 	}
 	close(r.done)
 }
@@ -100,17 +100,17 @@ func (c *Client) spend(ctx context.Context, tokens Tokens) (Tokens, error) {
 		return Tokens{}, err
 	}
 	var old claims
-	if err := old.read(tokens.ID); err != nil {
+	if err := old.read(tokens.IDToken); err != nil {
 		return Tokens{}, err
 	}
 	ctx = oidc.ClientContext(ctx, c.http)
 	// Checking the old token fetches the keys if they aren't known yet, even if
 	// it has expired: the signature comes first. Without the keys the new tokens
 	// would be lost after the refresh token is spent.
-	if _, err := p.verifier.Verify(ctx, tokens.ID); keysUnavailable(err) {
+	if _, err := p.verifier.Verify(ctx, tokens.IDToken); keysUnavailable(err) {
 		return Tokens{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: tokens.Refresh}).Token()
+	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: tokens.RefreshToken}).Token()
 	if err != nil {
 		return Tokens{}, tokenError(err)
 	}

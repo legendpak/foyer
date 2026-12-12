@@ -123,11 +123,11 @@ func TestSignIn(t *testing.T) {
 		Sub: "u-1", Username: "ana", DisplayName: "Ana Example", Email: "ana@example.test",
 		Groups: []string{"media", "admin"}, AuthTime: started,
 	}
-	got, err := signin.ReadIdentity(a.result.Tokens.ID)
+	got, err := signin.ReadIdentity(a.result.Tokens.IDToken)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("identity = %+v, %v, want %+v", got, err, want)
 	}
-	if a.result.Tokens.Refresh == "" {
+	if a.result.Tokens.RefreshToken == "" {
 		t.Error("no refresh token")
 	}
 	for _, request := range a.idp.Requests(idptest.AuthorizePath) {
@@ -152,7 +152,7 @@ func TestPromptLogin(t *testing.T) {
 	if !a.result.PromptLogin {
 		t.Error("the result doesn't say the sign-in used prompt=login")
 	}
-	identity, err := signin.ReadIdentity(a.result.Tokens.ID)
+	identity, err := signin.ReadIdentity(a.result.Tokens.IDToken)
 	if err != nil || !identity.AuthTime.Equal(a.now()) {
 		t.Errorf("auth time = %v, %v, want a new one at %v", identity.AuthTime, err, a.now())
 	}
@@ -335,11 +335,11 @@ func TestRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := signin.ReadIdentity(tokens.ID)
+	identity, err := signin.ReadIdentity(tokens.IDToken)
 	if err != nil || !reflect.DeepEqual(identity.Groups, []string{"photos"}) || !identity.AuthTime.Equal(signedIn) {
 		t.Errorf("identity = %+v, %v", identity, err)
 	}
-	if tokens.Refresh == "" || tokens.Refresh == a.result.Tokens.Refresh {
+	if tokens.RefreshToken == "" || tokens.RefreshToken == a.result.Tokens.RefreshToken {
 		t.Error("the refresh token wasn't replaced")
 	}
 }
@@ -413,10 +413,11 @@ func TestKeysUnavailable(t *testing.T) {
 		t.Errorf("sign-in: err = %v, want ErrUnavailable", a.err)
 	}
 	a.idp.SetUp()
-	a.get(a.url + "/start")
-	if a.err != nil {
-		t.Fatal(a.err)
-	}
+	// For a moment after a failed fetch, go-oidc answers others with its error.
+	eventually(t, func() error {
+		a.get(a.url + "/start")
+		return a.err
+	})
 
 	a.advance(2 * time.Hour) // the ID token has expired too
 	a.idp.SetDown(idptest.KeysPath)
@@ -428,8 +429,21 @@ func TestKeysUnavailable(t *testing.T) {
 		t.Error("spent the refresh token")
 	}
 	a.idp.SetUp()
-	if _, err := restarted.Refresh(t.Context(), a.result.Tokens); err != nil {
-		t.Errorf("after the keys came back: %v", err)
+	eventually(t, func() error {
+		_, err := restarted.Refresh(t.Context(), a.result.Tokens)
+		return err
+	})
+}
+
+// eventually calls try until it succeeds, for up to 5 seconds.
+func eventually(t *testing.T, try func() error) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for err := try(); err != nil; err = try() {
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

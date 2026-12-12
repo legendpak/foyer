@@ -63,18 +63,18 @@ func newSessions(client *signin.Client, config Config) (*sessions, error) {
 
 // start gives the browser a new session in place of the one it has.
 func (s *sessions) start(w http.ResponseWriter, r *http.Request, tokens signin.Tokens) error {
-	s.forget(r)
+	s.markEnded(r)
 	return s.set(w, session{ID: rand.Text(), Tokens: tokens})
 }
 
 // end signs the request's session out, if it has one.
 func (s *sessions) end(w http.ResponseWriter, r *http.Request) {
-	s.forget(r)
+	s.markEnded(r)
 	seal.ClearCookie(w, sessionCookie)
 }
 
-// forget makes every copy of the request's session cookie worthless.
-func (s *sessions) forget(r *http.Request) {
+// markEnded makes every copy of the request's session cookie worthless.
+func (s *sessions) markEnded(r *http.Request) {
 	current, err := s.read(r)
 	if err != nil {
 		return
@@ -132,7 +132,9 @@ func (s *sessions) member(w http.ResponseWriter, r *http.Request) (auth.Member, 
 		return auth.Member{}, errEnded
 	}
 	tokens, err := s.signin.Refresh(r.Context(), current.Tokens)
-	if s.hasEnded(current) { // meanwhile
+	// The session may have ended meanwhile. It can still end between here and
+	// the response. Then the browser keeps this cookie, which is refused.
+	if s.hasEnded(current) {
 		return auth.Member{}, errEnded
 	}
 	if err != nil {
@@ -143,7 +145,7 @@ func (s *sessions) member(w http.ResponseWriter, r *http.Request) (auth.Member, 
 			return auth.Member{}, err
 		}
 	}
-	identity, err := signin.ReadIdentity(tokens.ID)
+	identity, err := signin.ReadIdentity(tokens.IDToken)
 	if err != nil {
 		return auth.Member{}, err
 	}

@@ -38,7 +38,7 @@ const (
 
 var (
 	// ErrUnavailable means the identity provider couldn't be asked, or refused
-	// the app rather than the person. The same call may succeed later.
+	// the app rather than the person. Trying later may help.
 	ErrUnavailable = errors.New("the identity provider is unavailable")
 	// ErrDenied means the identity provider doesn't let the person use the app.
 	ErrDenied = errors.New("the identity provider denied access")
@@ -106,9 +106,9 @@ type Options struct {
 // Tokens are what the identity provider issued for a sign-in. The ID token has
 // been checked.
 type Tokens struct {
-	ID      string
-	Refresh string
-	Issued  time.Time
+	IDToken      string
+	RefreshToken string
+	Issued       time.Time
 }
 
 // Result is a finished sign-in.
@@ -159,8 +159,8 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request, options Options) 
 // Finish handles the request to CallbackPath: it checks the flow, exchanges the
 // code and checks the ID token. It clears the flow cookie if the callback
 // belongs to that flow, and leaves the rest of the response to the caller. An
-// error other than ErrDenied and ErrUnavailable means that this sign-in can't
-// be finished and the person has to start again.
+// error other than ErrDenied and ErrUnavailable means that the callback isn't
+// valid. After any error the person has to start again.
 func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) {
 	w.Header().Set("Cache-Control", "no-store")
 	f, err := c.readFlow(r)
@@ -280,7 +280,7 @@ func (c *Client) check(ctx context.Context, p *provider, token *oauth2.Token) (T
 	if _, err := ReadIdentity(raw); err != nil {
 		return Tokens{}, nil, err
 	}
-	return Tokens{ID: raw, Refresh: token.RefreshToken, Issued: c.config.Now()}, idToken, nil
+	return Tokens{IDToken: raw, RefreshToken: token.RefreshToken, Issued: c.config.Now()}, idToken, nil
 }
 
 func (c *Client) readFlow(r *http.Request) (flow, error) {
