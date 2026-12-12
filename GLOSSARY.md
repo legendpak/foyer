@@ -38,6 +38,16 @@ _Avoid_: Registration, signup, provisioning
 The password a **Member** uses for the media server and the apps that sign in through it.
 _Avoid_: Jellyfin password, app password
 
+## Status
+
+**Service status**:
+Whether a service in the **Service catalog** is working for **Members** right now, as seen from outside by the uptime checker: up, down, under maintenance, or unknown.
+_Avoid_: Health, uptime
+
+**Notice**:
+A dated message from an admin to **Members** about planned maintenance or an incident, optionally limited to some services. It expires at its end time.
+_Avoid_: Announcement, banner, alert, maintenance notice (a Notice may also be about an incident)
+
 ## Apps
 
 **Portal**:
