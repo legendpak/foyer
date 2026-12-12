@@ -31,12 +31,16 @@ const (
 
 // Paths of the fake's endpoints, to compare with Request.Path.
 const (
+	KeysPath       = "/keys"
 	AuthorizePath  = "/authorize"
-	TokenPath      = "/api/oidc/token" //nolint:gosec // Not a credential.
-	EndSessionPath = "/api/oidc/end-session"
+	TokenPath      = "/token" //nolint:gosec // Not a credential.
+	EndSessionPath = "/end-session"
 )
 
-const keyID = "key-1"
+const (
+	discoveryPath = "/.well-known/openid-configuration"
+	keyID         = "key-1"
+)
 
 // User is a user of the fake.
 type User struct {
@@ -67,7 +71,7 @@ type IdP struct {
 	codes    map[string]grant
 	refresh  map[string]grant
 	requests []Request
-	down     bool
+	down     map[string]bool // by path
 	tamper   func(claims map[string]any)
 	forge    bool
 	denied   bool
@@ -91,8 +95,8 @@ func Start(t testing.TB, callback string, now func() time.Time) *IdP {
 		refresh:  map[string]grant{},
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /.well-known/openid-configuration", p.discovery)
-	mux.HandleFunc("GET /.well-known/jwks.json", p.keys)
+	mux.HandleFunc("GET "+discoveryPath, p.discovery)
+	mux.HandleFunc("GET "+KeysPath, p.keys)
 	mux.HandleFunc("GET "+AuthorizePath, p.authorize)
 	mux.HandleFunc("POST "+TokenPath, p.token)
 	mux.HandleFunc("GET "+EndSessionPath, func(http.ResponseWriter, *http.Request) {})
@@ -125,11 +129,25 @@ func (p *IdP) Remove(sub string) {
 	delete(p.users, sub)
 }
 
-// SetDown makes every endpoint answer 503.
-func (p *IdP) SetDown(down bool) {
+// SetDown makes the endpoints at paths answer 503, or every endpoint if there
+// are none. SetUp ends that.
+func (p *IdP) SetDown(paths ...string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.down = down
+	if len(paths) == 0 {
+		paths = []string{discoveryPath, KeysPath, AuthorizePath, TokenPath, EndSessionPath}
+	}
+	p.down = map[string]bool{}
+	for _, path := range paths {
+		p.down[path] = true
+	}
+}
+
+// SetUp makes every endpoint answer again.
+func (p *IdP) SetUp() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down = nil
 }
 
 // Deny makes the authorization endpoint answer access_denied.
@@ -194,7 +212,7 @@ func (p *IdP) record(next http.Handler) http.Handler {
 		}
 		p.mu.Lock()
 		p.requests = append(p.requests, Request{r.Method, r.URL.Path, maps.Clone(r.Form)})
-		down := p.down
+		down := p.down[r.URL.Path]
 		p.mu.Unlock()
 		if down {
 			http.Error(w, "down", http.StatusServiceUnavailable)
@@ -212,7 +230,7 @@ func (p *IdP) discovery(w http.ResponseWriter, _ *http.Request) {
 		"authorization_endpoint":                p.Issuer + AuthorizePath,
 		"token_endpoint":                        p.Issuer + TokenPath,
 		"end_session_endpoint":                  p.Issuer + EndSessionPath,
-		"jwks_uri":                              p.Issuer + "/.well-known/jwks.json",
+		"jwks_uri":                              p.Issuer + KeysPath,
 		"id_token_signing_alg_values_supported": []string{"RS256"},
 		"authorization_response_iss_parameter_supported": true,
 	})
@@ -326,7 +344,7 @@ func (p *IdP) idToken(user User, g grant) string {
 		"given_name":         user.Name,
 		"family_name":        "",
 		"preferred_username": user.Username,
-		"picture":            p.Issuer + "/api/users/" + user.Sub + "/profile-picture.png",
+		"picture":            p.Issuer + "/pictures/" + user.Sub + ".png",
 		"email":              user.Email,
 		"email_verified":     true,
 		"groups":             user.Groups,

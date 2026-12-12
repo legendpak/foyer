@@ -273,7 +273,7 @@ func TestRefusedSignInStartsNoSession(t *testing.T) {
 		"forged ID token":                {func(s *site) { s.idp.Forge() }, http.StatusBadRequest},
 		"access denied":                  {func(s *site) { s.idp.Deny() }, http.StatusForbidden},
 		"in none of the client's groups": {func(s *site) { u := ana; u.NotAllowed = true; s.idp.SignIn(u) }, http.StatusForbidden},
-		"provider is down":               {func(s *site) { s.idp.SetDown(true) }, http.StatusServiceUnavailable},
+		"provider is down":               {func(s *site) { s.idp.SetDown() }, http.StatusServiceUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -338,13 +338,13 @@ func TestSessionSurvivesIdentityProviderOutage(t *testing.T) {
 	t.Parallel()
 	s := newSite(t)
 	s.signIn()
-	s.idp.SetDown(true)
+	s.idp.SetDown()
 	s.wantSession(http.StatusOK, anaSession)
 	s.advance(16 * time.Minute)
 	if res := s.get("/api/session"); res.status != http.StatusServiceUnavailable {
 		t.Errorf("status = %d: the Member can't be checked", res.status)
 	}
-	s.idp.SetDown(false)
+	s.idp.SetUp()
 	s.wantSession(http.StatusOK, anaSession)
 }
 
@@ -437,7 +437,7 @@ func TestSignOut(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.body), &got); err != nil || res.status != http.StatusOK {
 		t.Fatalf("sign-out = %d %q, %v", res.status, res.body, err)
 	}
-	want := s.idp.Issuer + "/api/oidc/end-session?client_id=foyer-client&post_logout_redirect_uri=" + url.QueryEscape(s.url+"/")
+	want := s.idp.Issuer + "/end-session?client_id=foyer-client&post_logout_redirect_uri=" + url.QueryEscape(s.url+"/")
 	if got.URL != want {
 		t.Errorf("url = %q, want %q", got.URL, want)
 	}
@@ -447,6 +447,9 @@ func TestSignOut(t *testing.T) {
 	s.wantSession(http.StatusUnauthorized, noSession)
 	s.setSessionCookie(copied)
 	s.wantSession(http.StatusUnauthorized, noSession)
+	if s.sessionCookie() != "" {
+		t.Error("the browser still has the copied session cookie")
+	}
 
 	for _, request := range s.idp.Requests("") {
 		if strings.Contains(request.Path, "revo") {
@@ -466,6 +469,9 @@ func TestSignOutWhileSessionRefreshes(t *testing.T) {
 	late.Go(func() {
 		if res := s.get("/api/session"); res.status != http.StatusUnauthorized {
 			t.Errorf("status = %d after sign-out", res.status)
+		} else if len(res.cookies) != 0 {
+			// The Member may have signed in again by now.
+			t.Errorf("the late answer changes the browser's cookies: %v", res.cookies)
 		}
 	})
 	s.waitForRefresh()
@@ -484,7 +490,7 @@ func TestSignOutWhenIdentityProviderIsDown(t *testing.T) {
 	s := newSite(t)
 	s.signIn()
 	// Another instance, which hasn't discovered the endpoints.
-	s.idp.SetDown(true)
+	s.idp.SetDown()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/logout", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Cookie", sessionCookie+"="+s.sessionCookie())
@@ -504,9 +510,9 @@ func TestUnsafeRequests(t *testing.T) {
 		header map[string]string
 		status int
 	}{
-		"cross-site":  {map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}, http.StatusForbidden},
+		"cross-site":  {map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://attacker.example.test"}, http.StatusForbidden},
 		"same-site":   {map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "https://media.example.test"}, http.StatusForbidden},
-		"old browser": {map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		"old browser": {map[string]string{"Origin": "https://attacker.example.test"}, http.StatusForbidden},
 		"same-origin": {map[string]string{"Sec-Fetch-Site": "same-origin"}, http.StatusOK},
 		"form":        {map[string]string{"Sec-Fetch-Site": "same-origin", "Content-Type": "application/x-www-form-urlencoded"}, http.StatusUnsupportedMediaType},
 	} {

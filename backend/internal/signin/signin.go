@@ -32,10 +32,6 @@ const (
 	flowCookie   = "__Host-foyer_flow"
 	flowLifetime = 10 * time.Minute
 
-	// Longer return paths are dropped, so that the flow cookie stays small
-	// enough for a browser to keep.
-	maxReturnPath = 2048
-
 	httpTimeout = 10 * time.Second
 )
 
@@ -64,8 +60,9 @@ type Client struct {
 	sealer *seal.Sealer
 	http   *http.Client
 
-	mu       sync.Mutex
-	provider *provider // nil until discovery succeeds
+	mu        sync.Mutex
+	provider  *provider           // nil until discovery succeeds
+	refreshes map[string]*refresh // by the refresh token they spend
 }
 
 // provider is what discovery returned.
@@ -85,13 +82,19 @@ func New(config Config) (*Client, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	return &Client{config: config, sealer: sealer, http: &http.Client{Timeout: httpTimeout}}, nil
+	return &Client{
+		config:    config,
+		sealer:    sealer,
+		http:      &http.Client{Timeout: httpTimeout},
+		refreshes: map[string]*refresh{},
+	}, nil
 }
 
 // Options changes how a sign-in runs.
 type Options struct {
 	// ReturnPath is where the app wants to go afterwards. It may come from the
-	// browser: anything but a path of the app becomes "/".
+	// browser: anything but a path of the app becomes "/", and so does a path
+	// too long for the flow cookie.
 	ReturnPath string
 	// PromptLogin makes the identity provider authenticate the person again.
 	// The person can remove it on the way, so code that relies on it checks
@@ -104,6 +107,7 @@ type Options struct {
 type Tokens struct {
 	ID      string
 	Refresh string
+	Issued  time.Time
 }
 
 // Result is a finished sign-in.
@@ -134,7 +138,11 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request, options Options) 
 		Expires:  c.config.Now().Add(flowLifetime),
 		Options:  options,
 	}
-	content, err := json.Marshal(f)
+	err = c.setFlow(w, f)
+	if errors.Is(err, seal.ErrTooLarge) {
+		f.ReturnPath = "/"
+		err = c.setFlow(w, f)
+	}
 	if err != nil {
 		return err
 	}
@@ -142,20 +150,17 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request, options Options) 
 	if options.PromptLogin {
 		params = append(params, oauth2.SetAuthURLParam("prompt", "login"))
 	}
-	setFlowCookie(w, c.sealer.Seal(flowCookie, content), int(flowLifetime.Seconds()))
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, p.oauth.AuthCodeURL(f.State, params...), http.StatusSeeOther)
 	return nil
 }
 
 // Finish handles the request to CallbackPath: it checks the flow, exchanges the
-// code and checks the ID token. It clears the flow cookie and leaves the rest
-// of the response to the caller. An error other than ErrDenied and
+// code and checks the ID token. It clears the flow cookie, unless the callback
+// is for another sign-in, and leaves the rest of the response to the caller. An error other than ErrDenied and
 // ErrUnavailable means the callback can't be trusted.
 func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) {
-	setFlowCookie(w, "", -1)
 	w.Header().Set("Cache-Control", "no-store")
-
 	f, err := c.readFlow(r)
 	if err != nil {
 		return Result{}, err
@@ -164,6 +169,7 @@ func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) 
 	if subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(f.State)) != 1 {
 		return Result{}, errors.New("the callback's state doesn't match the sign-in")
 	}
+	seal.ClearCookie(w, flowCookie)
 	if query.Has("iss") && query.Get("iss") != c.config.Issuer {
 		return Result{}, errors.New("the callback names another issuer")
 	}
@@ -186,7 +192,7 @@ func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) 
 	if err != nil {
 		return Result{}, tokenError(err)
 	}
-	tokens, idToken, err := p.check(ctx, token)
+	tokens, idToken, err := c.check(ctx, p, token)
 	if err != nil {
 		return Result{}, err
 	}
@@ -194,37 +200,6 @@ func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) 
 		return Result{}, errors.New("the ID token's nonce doesn't match the sign-in")
 	}
 	return Result{Tokens: tokens, Options: f.Options}, nil
-}
-
-// Refresh spends the refresh token and returns new tokens. The identity
-// provider checks again that the person may use the app, and the new ID token
-// has their current claims. After ErrUnavailable the same tokens may be tried
-// again. After any other error the sign-in is over.
-func (c *Client) Refresh(ctx context.Context, tokens Tokens) (Tokens, error) {
-	p, err := c.discover(ctx)
-	if err != nil {
-		return Tokens{}, err
-	}
-	var old claims
-	if err := old.read(tokens.ID); err != nil {
-		return Tokens{}, err
-	}
-	ctx = oidc.ClientContext(ctx, c.http)
-	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: tokens.Refresh}).Token()
-	if err != nil {
-		return Tokens{}, tokenError(err)
-	}
-	refreshed, idToken, err := p.check(ctx, token)
-	if err != nil {
-		return Tokens{}, err
-	}
-	if idToken.Subject != old.Sub {
-		return Tokens{}, errors.New("the refreshed ID token is for another person")
-	}
-	if idToken.Nonce != "" && idToken.Nonce != old.Nonce {
-		return Tokens{}, errors.New("the refreshed ID token is from another sign-in")
-	}
-	return refreshed, nil
 }
 
 // SignOutURL returns the identity provider's page that ends its own session.
@@ -288,30 +263,28 @@ func (c *Client) discover(ctx context.Context) (*provider, error) {
 
 // check checks the signature, iss, aud, exp and claims of the ID token in a
 // token response.
-func (p *provider) check(ctx context.Context, token *oauth2.Token) (Tokens, *oidc.IDToken, error) {
+func (c *Client) check(ctx context.Context, p *provider, token *oauth2.Token) (Tokens, *oidc.IDToken, error) {
 	raw, _ := token.Extra("id_token").(string)
 	if raw == "" || token.RefreshToken == "" {
 		return Tokens{}, nil, errors.New("the identity provider sent no ID token or no refresh token")
 	}
 	idToken, err := p.verifier.Verify(ctx, raw)
+	if keysUnavailable(err) {
+		return Tokens{}, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
 	if err != nil {
 		return Tokens{}, nil, err
 	}
 	if _, err := ReadIdentity(raw); err != nil {
 		return Tokens{}, nil, err
 	}
-	return Tokens{ID: raw, Refresh: token.RefreshToken}, idToken, nil
+	return Tokens{ID: raw, Refresh: token.RefreshToken, Issued: c.config.Now()}, idToken, nil
 }
 
 func (c *Client) readFlow(r *http.Request) (flow, error) {
-	errNoFlow := errors.New("no sign-in is in progress in this browser")
-	cookie, err := r.Cookie(flowCookie)
+	content, err := c.sealer.ReadCookie(r, flowCookie)
 	if err != nil {
-		return flow{}, errNoFlow
-	}
-	content, err := c.sealer.Open(flowCookie, cookie.Value)
-	if err != nil {
-		return flow{}, errNoFlow
+		return flow{}, errors.New("no sign-in is in progress in this browser")
 	}
 	var f flow
 	if err := json.Unmarshal(content, &f); err != nil {
@@ -323,16 +296,18 @@ func (c *Client) readFlow(r *http.Request) (flow, error) {
 	return f, nil
 }
 
-func setFlowCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     flowCookie,
-		Value:    value,
-		Path:     "/",
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-	})
+func (c *Client) setFlow(w http.ResponseWriter, f flow) error {
+	content, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	return c.sealer.SetCookie(w, flowCookie, content, flowLifetime)
+}
+
+// keysUnavailable tells whether err is the verifier's for a key set it couldn't
+// fetch. The verifier doesn't wrap that error, so only its text says so.
+func keysUnavailable(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "fetching keys")
 }
 
 // tokenError tells a refusal of the person from a fault that may pass.
@@ -356,7 +331,7 @@ func tokenError(err error) error {
 // and "/" otherwise.
 func appPath(p string) string {
 	u, err := url.Parse(p)
-	if err != nil || len(p) > maxReturnPath || u.Scheme != "" || u.Host != "" || u.User != nil ||
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil ||
 		!strings.HasPrefix(u.Path, "/") || strings.Contains(u.Path, "//") || strings.Contains(u.Path, `\`) {
 		return "/"
 	}

@@ -161,20 +161,22 @@ func TestPromptLogin(t *testing.T) {
 func TestReturnPathStaysInTheApp(t *testing.T) {
 	t.Parallel()
 	for path, want := range map[string]string{
-		"":                              "/",
-		"/":                             "/",
-		"/docs/a b?x=/y#z":              "/docs/a%20b?x=/y#z",
-		"docs":                          "/",
-		"//evil.example":                "/",
-		"/\\evil.example":               "/",
-		"/\t/evil.example":              "/",
-		"/..//evil.example":             "/",
-		"https://evil.example/":         "/",
-		"javascript:alert(1)":           "/",
-		"/auth/login":                   "/",
-		"/x/../auth/login":              "/",
-		"/%61uth/login":                 "/",
-		"/" + strings.Repeat("a", 3000): "/",
+		"":                               "/",
+		"/":                              "/",
+		"/docs/a b?x=/y#z":               "/docs/a%20b?x=/y#z",
+		"docs":                           "/",
+		"//attacker.example.test":        "/",
+		"/\\attacker.example.test":       "/",
+		"/\t/attacker.example.test":      "/",
+		"/..//attacker.example.test":     "/",
+		"https://attacker.example.test/": "/",
+		"javascript:alert(1)":            "/",
+		"/auth/login":                    "/",
+		"/x/../auth/login":               "/",
+		"/%61uth/login":                  "/",
+		"/" + strings.Repeat("a", 4000):  "/",
+		"/" + strings.Repeat("é", 1000):  "/", // three times as long when escaped
+		"/?" + strings.Repeat("&", 1000): "/", // six times as long in JSON
 	} {
 		t.Run(path[:min(len(path), 20)], func(t *testing.T) {
 			t.Parallel()
@@ -304,14 +306,14 @@ func TestFinishWhenAccessIsDenied(t *testing.T) {
 func TestStartWhenIdentityProviderIsDown(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	a.idp.SetDown(true)
+	a.idp.SetDown()
 	start := func() error {
 		return a.client.Start(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), signin.Options{})
 	}
 	if err := start(); !errors.Is(err, signin.ErrUnavailable) {
 		t.Errorf("err = %v, want ErrUnavailable", err)
 	}
-	a.idp.SetDown(false)
+	a.idp.SetUp()
 	if err := start(); err != nil {
 		t.Errorf("after it came back: %v", err)
 	}
@@ -354,7 +356,7 @@ func TestRefreshErrors(t *testing.T) {
 		"another user":  {func(a *app) { a.idp.Tamper(func(c map[string]any) { c["sub"] = "u-2" }) }, false},
 		"another nonce": {func(a *app) { a.idp.Tamper(func(c map[string]any) { c["nonce"] = "another" }) }, false},
 		"forged":        {func(a *app) { a.idp.Forge() }, false},
-		"down":          {func(a *app) { a.idp.SetDown(true) }, true},
+		"down":          {func(a *app) { a.idp.SetDown() }, true},
 		"wrong client secret": {func(a *app) {
 			a.client = a.newClient(func(c *signin.Config) { c.ClientSecret = "old" })
 		}, true},
@@ -366,6 +368,7 @@ func TestRefreshErrors(t *testing.T) {
 			if a.err != nil {
 				t.Fatal(a.err)
 			}
+			a.advance(time.Hour)
 			tt.change(a)
 			_, err := a.client.Refresh(t.Context(), a.result.Tokens)
 			if err == nil || errors.Is(err, signin.ErrUnavailable) != tt.unavailable {
@@ -375,6 +378,72 @@ func TestRefreshErrors(t *testing.T) {
 				t.Errorf("sent the refresh token %d times", len(sent))
 			}
 		})
+	}
+}
+
+func TestRefreshWaits15Minutes(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.get(a.url + "/start")
+	if a.err != nil {
+		t.Fatal(a.err)
+	}
+	for _, step := range []struct {
+		wait time.Duration
+		sent int
+	}{{15 * time.Minute, 0}, {time.Second, 1}} {
+		a.advance(step.wait)
+		if _, err := a.client.Refresh(t.Context(), a.result.Tokens); err != nil {
+			t.Fatal(err)
+		}
+		if sent := a.idp.Refreshes(); len(sent) != step.sent {
+			t.Errorf("sent the refresh token %d times, want %d", len(sent), step.sent)
+		}
+	}
+}
+
+// A refresh token is spent before the new ID token is checked, so the keys must
+// be there first.
+func TestKeysUnavailable(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.idp.SetDown(idptest.KeysPath)
+	a.get(a.url + "/start")
+	if !errors.Is(a.err, signin.ErrUnavailable) {
+		t.Errorf("sign-in: err = %v, want ErrUnavailable", a.err)
+	}
+	a.idp.SetUp()
+	a.get(a.url + "/start")
+	if a.err != nil {
+		t.Fatal(a.err)
+	}
+
+	a.advance(time.Hour)
+	a.idp.SetDown(idptest.KeysPath)
+	restarted := a.newClient(nil)
+	if _, err := restarted.Refresh(t.Context(), a.result.Tokens); !errors.Is(err, signin.ErrUnavailable) {
+		t.Errorf("refresh: err = %v, want ErrUnavailable", err)
+	}
+	if sent := a.idp.Refreshes(); len(sent) != 0 {
+		t.Error("spent the refresh token")
+	}
+	a.idp.SetUp()
+	if _, err := restarted.Refresh(t.Context(), a.result.Tokens); err != nil {
+		t.Errorf("after the keys came back: %v", err)
+	}
+}
+
+func TestLaterSignInSurvivesCallbackOfEarlierOne(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	first, second := a.callback(), a.callback()
+	a.get(first.String())
+	if a.err == nil {
+		t.Error("the first sign-in finished with the second's flow")
+	}
+	a.get(second.String())
+	if a.err != nil {
+		t.Errorf("the second sign-in: %v", a.err)
 	}
 }
 

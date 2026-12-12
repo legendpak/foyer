@@ -102,7 +102,7 @@ func refuseSignIn(w http.ResponseWriter, err error) {
 	slog.Warn("sign-in refused", "error", err)
 	switch {
 	case errors.Is(err, signin.ErrDenied):
-		http.Error(w, "Your account can't use this site.", http.StatusForbidden)
+		http.Error(w, "You don't have access to this site.", http.StatusForbidden)
 	case errors.Is(err, signin.ErrUnavailable):
 		http.Error(w, "Signing in isn't possible right now. Try again later.", http.StatusServiceUnavailable)
 	default:
