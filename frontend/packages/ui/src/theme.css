@@ -22,12 +22,11 @@
 	--ui-radius: 0.75rem;
 	/* iOS zooms the page when a field with smaller text takes focus. */
 	--ui-font-size: 1rem;
-
-	--foyer-header-height: calc(3.5rem + env(safe-area-inset-top));
 }
 
 /* Dark unless the Member chose otherwise. See color-scheme.ts. */
 :root {
+	--foyer-header-height: calc(3.5rem + env(safe-area-inset-top));
 	color-scheme: dark;
 }
 :root[data-color-scheme='light'] {
@@ -71,7 +70,35 @@
 	}
 }
 
-/* Toasts sit below the header, so one never covers the menu button. */
-[data-slot='toast-region'][data-side='top'] {
-	margin-block-start: calc(var(--foyer-header-height) + 0.5rem);
+/* Defaults on top of web.css. Inside this layer, a Tailwind class still wins over them. */
+@layer components {
+	/* A button that shows only its icon until it's hovered, like those in the header. */
+	[data-variant='icon']:is(
+		[data-slot='button'],
+		[data-slot='drawer-trigger'],
+		[data-slot='drawer-close']
+	) {
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0;
+		border: 0;
+
+		&:not(:hover) {
+			background: transparent;
+		}
+
+		& > svg {
+			width: 1.25rem;
+			height: 1.25rem;
+		}
+	}
+
+	/* Toasts sit below the header, so one never covers the menu button. */
+	[data-slot='toast-region'][data-side='top'] {
+		margin-block-start: calc(var(--foyer-header-height) + 0.5rem);
+	}
+
+	[data-slot='toast'] {
+		background: var(--ui-muted);
+	}
 }

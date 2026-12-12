@@ -8,14 +8,10 @@
 	const next = $derived(scheme.current.resolved === 'light' ? 'dark' : 'light');
 </script>
 
-<Button
-	aria-label="Use {next} mode"
-	class="size-10 border-0 bg-transparent"
-	onclick={() => colorScheme.set(next)}
->
+<Button aria-label="Use {next} mode" data-variant="icon" onclick={() => colorScheme.set(next)}>
 	{#if next === 'light'}
-		<SunIcon aria-hidden="true" class="size-5" />
+		<SunIcon aria-hidden="true" />
 	{:else}
-		<MoonIcon aria-hidden="true" class="size-5" />
+		<MoonIcon aria-hidden="true" />
 	{/if}
 </Button>

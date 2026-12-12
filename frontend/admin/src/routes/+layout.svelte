@@ -2,8 +2,12 @@
 	import '../app.css';
 	import { ColorSchemeToggle } from '@foyer/ui/color-scheme';
 	import { AppShell } from '@foyer/ui/shell';
+	import type { Snippet } from 'svelte';
 
-	let { children } = $props();
+	interface Props {
+		children: Snippet;
+	}
+	let { children }: Props = $props();
 </script>
 
 <AppShell name="Foyer Admin" {children}>

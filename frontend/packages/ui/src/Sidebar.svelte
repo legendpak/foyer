@@ -11,12 +11,16 @@
 	import type { Snippet } from 'svelte';
 	import Brand from './Brand.svelte';
 
-	let { name, children }: { name: string; children?: Snippet } = $props();
+	interface Props {
+		name: string;
+		children?: Snippet;
+	}
+	let { name, children }: Props = $props();
 </script>
 
 <Drawer side="start">
-	<DrawerTrigger aria-label="Open menu" class="size-10 border-0 bg-transparent">
-		<PanelLeftIcon aria-hidden="true" class="size-5" />
+	<DrawerTrigger aria-label="Open menu" data-variant="icon">
+		<PanelLeftIcon aria-hidden="true" />
 	</DrawerTrigger>
 	<DrawerBackdrop />
 	<DrawerContent
@@ -24,8 +28,8 @@
 	>
 		<div class="flex items-center justify-between">
 			<DrawerTitle><Brand {name} /></DrawerTitle>
-			<DrawerClose aria-label="Close menu" class="size-10 border-0 bg-transparent">
-				<XIcon aria-hidden="true" class="size-5" />
+			<DrawerClose aria-label="Close menu" data-variant="icon">
+				<XIcon aria-hidden="true" />
 			</DrawerClose>
 		</div>
 		{#if children}

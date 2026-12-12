@@ -1,5 +1,8 @@
 <script lang="ts">
-	let { name }: { name: string } = $props();
+	interface Props {
+		name: string;
+	}
+	let { name }: Props = $props();
 </script>
 
 <span class="flex items-center gap-2.5 text-lg font-semibold">

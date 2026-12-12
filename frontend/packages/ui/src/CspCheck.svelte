@@ -75,10 +75,6 @@
 
 	<section aria-labelledby="violations">
 		<h2 id="violations" class="font-semibold">Violations: {violations.length}</h2>
-		<ul class="font-mono text-sm text-muted-foreground">
-			{#each violations as violation, index (index)}
-				<li>{violation}</li>
-			{/each}
-		</ul>
+		<pre class="overflow-x-auto text-sm text-muted-foreground">{violations.join('\n')}</pre>
 	</section>
 </div>
