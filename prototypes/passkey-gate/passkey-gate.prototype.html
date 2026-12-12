@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Passkey gate</title>
+<style>
+  :root { --accent:#4f46e5; --ink:#1f2328; --mute:#6b7280; --line:#e5e7eb; --bg:#fafafa; --warn:#b45309; --bad:#b91c1c; --good:#15803d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1100px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { margin:0 0 4px; font-size:24px; } h2 { font-size:15px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin:32px 0 12px; }
+  .intro { color:var(--mute); max-width:820px; }
+  .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#fef3c7; color:var(--warn); margin-left:8px; vertical-align:middle; }
+  .grid { display:grid; grid-template-columns:340px 1fr; gap:32px; align-items:start; }
+  .phone { border:10px solid #111; border-radius:36px; background:#fff; min-height:560px; overflow:hidden; display:flex; flex-direction:column; }
+  .tabs { display:flex; gap:4px; padding:8px 8px 0; background:#f3f4f6; }
+  .tab { font-size:12px; padding:4px 8px; border-radius:6px 6px 0 0; background:#e5e7eb; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px; }
+  .tab.on { background:#fff; color:var(--ink); }
+  .url { font:12px ui-monospace, monospace; padding:6px 10px; border-bottom:1px solid var(--line); color:var(--mute); word-break:break-all; }
+  .url.idp { background:#fff7ed; } .url.foyer { background:#eef2ff; }
+  .screen { padding:24px 20px; flex:1; }
+  .screen h3 { margin:0 0 8px; font-size:20px; }
+  .screen p { margin:0 0 12px; color:#374151; }
+  .screen .err { color:var(--bad); }
+  .who { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin-bottom:12px; }
+  .sbtn { display:block; width:100%; margin:8px 0; padding:12px; border-radius:10px; border:1px solid var(--line); background:#fff; font:inherit; cursor:pointer; text-align:center; }
+  .sbtn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .state { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
+  .state dl { display:grid; grid-template-columns:220px 1fr; gap:6px 16px; margin:0; }
+  .state dt { color:var(--mute); } .state dd { margin:0; }
+  .changed { background:#fef9c3; border-radius:4px; padding:0 4px; }
+  .yes { color:var(--good); font-weight:600; } .no { color:var(--bad); font-weight:600; }
+  .log { margin-top:16px; font-size:13px; max-height:220px; overflow:auto; border-top:1px solid var(--line); padding-top:8px; }
+  .log div { padding:2px 0; } .log .sys { color:var(--mute); }
+  .free { display:flex; flex-wrap:wrap; gap:8px; }
+  .free button, .steps button, .wtabs button { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .free button:disabled { opacity:.35; cursor:not-allowed; }
+  .wtabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .wtabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .walk { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
+  .steps { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  .steps button { text-align:left; } .steps button.done { opacity:.45; } .steps button.next { border-color:var(--accent); box-shadow:0 0 0 2px #c7d2fe; }
+  .steps button:disabled { cursor:default; }
+  .compare { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .compare th, .compare td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
+  .compare th { background:#f9fafb; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Passkey gate <span class="badge">PROTOTYPE · throwaway</span></h1>
+  <p class="intro">
+    <b>Question:</b> during Onboarding, how does a Member get a passkey on the identity provider and come back to Foyer, without any way to finish without one?
+    <b>Chosen: Redirect</b> — Foyer redirects in the same tab to the identity provider's own add-passkey page and builds nothing there; the Member returns through the identity provider's "My apps" → Launch, and Foyer takes over with a passkey sign-in.
+    Compared against two earlier candidates: <b>Stock</b> — Foyer opens the identity provider's own "add passkey" page in a new tab and waits behind a "Continue" button;
+    <b>Branded</b> — a small Foyer page served on the identity provider's origin with only "Create passkey", which returns to Foyer by itself.
+    In both, Foyer finishes only after Admin sees a passkey <i>and</i> the Member signs in with it (OIDC <code>prompt=login</code>).
+    Press the buttons inside the phone, or use a walkthrough, and watch the state on the right.
+  </p>
+
+  <h2>Path and browser</h2>
+  <div class="free" id="setup"></div>
+
+  <div class="grid" style="margin-top:20px">
+    <div>
+      <div class="phone" id="phone"></div>
+    </div>
+    <div>
+      <div class="state" id="state"></div>
+    </div>
+  </div>
+
+  <h2>Free play</h2>
+  <div class="free" id="free"></div>
+
+  <h2>Guided walkthroughs</h2>
+  <div class="wtabs" id="wtabs"></div>
+  <div class="walk" id="walk"></div>
+
+  <h2>What the walkthroughs show</h2>
+  <table class="compare">
+    <tr><th></th><th>Redirect (chosen)</th><th>Stock page + Continue gate</th><th>Branded page on the identity provider's origin</th></tr>
+    <tr><td>Happy path</td><td>One tab; Member taps My apps → Launch to come back</td><td>Member ends on the identity provider's account page and has to find the Foyer tab again</td><td>One tab; returns to Foyer by itself</td></tr>
+    <tr><td>"Skip for now"</td><td>Offered; Launch checks with Admin and sends them back to add a passkey</td><td>Offered; Foyer catches it at Continue, but only after a detour</td><td>Not offered</td></tr>
+    <tr><td>In-app browsers</td><td>Same tab, so nothing is lost; "Open in browser" still needed for passkeys</td><td>New tab often replaces the Foyer page; no Continue button left to press</td><td>Same as the happy path once in a real browser</td></tr>
+    <tr><td>Cost</td><td>Nothing on the identity provider except the Foyer client's launch URL; relies only on the admin API, standard OIDC and two page addresses</td><td>Nothing to deploy on the identity provider</td><td>A static page routed on the identity provider's host by the reverse proxy; it calls the identity provider's internal <code>/api/webauthn/register/*</code>, which can change between versions</td></tr>
+  </table>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// Pure model. No DOM below this line until the "Page" section.
+// ---------------------------------------------------------------------------
+const PasskeyGate = (() => {
+  const PAGES = {
+    'foyer:invite':          { who:'Foyer (Portal)', title:'Welcome to the shared services', text:'This link was sent to you to set up your account.' },
+    'foyer:open-in-browser': { who:'Foyer (Portal)', title:'Open this in your browser', text:'You opened the link inside another app. Passkeys may not work here. Tap ⋯ → "Open in browser".' },
+    'foyer:passkey-intro':   { who:'Foyer (Portal)', title:'Step 1 · Create a passkey', text:'A passkey lets you sign in with your face, fingerprint or screen lock. No password to remember.' },
+    'foyer:waiting':         { who:'Foyer (Portal)', title:'Finish in the other tab', text:'Create your passkey in the tab that just opened, then come back here and press Continue.' },
+    'foyer:not-yet':         { who:'Foyer (Portal)', title:'No passkey yet', text:'We could not find a passkey on your account. You need one to continue.' },
+    'foyer:media-password':  { who:'Foyer (Portal)', title:'Step 2 · Media password', text:'Choose the password for the media server and its apps.' },
+    'foyer:done':            { who:'Foyer (Portal)', title:'You are all set', text:'Your dashboard is ready.' },
+    'idp:add-passkey':       { who:'Identity provider (stock page)', title:'Set up your passkey', text:'Create a passkey to securely access your account.' },
+    'idp:settings-account':  { who:'Identity provider (stock page)', title:'Account settings', text:'Profile · Passkeys · Login code. Sidebar: Account, My apps.' },
+    'idp:apps':              { who:'Identity provider (stock page)', title:'My apps', text:'Foyer · [Launch]' },
+    'idp:branded':           { who:'Foyer page on the identity provider\'s origin', title:'Create your passkey', text:'One step. Your phone will ask for your face, fingerprint or screen lock.' },
+    'idp:reauth':            { who:'Identity provider (sign in)', title:'Sign in', text:'Foyer asked you to sign in with your passkey to prove it works.' },
+    'idp:code-invalid':      { who:'Identity provider', title:'Login code invalid', text:'This login code has been used or has expired.' },
+  };
+
+  const initial = (path = 'redirect', browser = 'browser', member = 'new') => ({
+    path, browser, member,
+    tabs: [{ origin:'foyer', page:'invite', url:'/invite/…' }],
+    active: 0,
+    passkeys: 0,
+    idpSession: 'none',
+    code: 'none',
+    provedWithPasskey: false,
+    invite: 'unused',
+    error: null,
+    taps: 0, tabSwitches: 0,
+    log: [{ sys:true, text:`Start: ${({redirect:'Redirect (chosen)', stock:'Stock page + Continue gate', branded:'Branded page'})[path]}, ${browser === 'in-app' ? 'in-app browser (e.g. a chat app)' : 'real browser'}, ${member} member.` }],
+  });
+
+  const clone = s => JSON.parse(JSON.stringify(s));
+  const page = s => { const t = s.tabs[s.active]; return `${t.origin}:${t.page}`; };
+  const webauthnWorks = s => s.browser === 'browser';
+
+  // Every action the Member can take on the current screen.
+  function actions(s) {
+    const a = [];
+    const p = page(s);
+    const foyerTab = s.tabs.findIndex(t => t.origin === 'foyer');
+    switch (p) {
+      case 'foyer:invite': a.push({ id:'start', label:'Get started', primary:true }); break;
+      case 'foyer:open-in-browser':
+        a.push({ id:'open-browser', label:'Open in browser', primary:true });
+        a.push({ id:'continue-anyway', label:'Continue here anyway' }); break;
+      case 'foyer:passkey-intro': a.push({ id:'setup', label: s.path === 'redirect' ? 'Set up passkey (after saving, tap My apps → Foyer → Launch)' : 'Set up passkey', primary:true }); break;
+      case 'foyer:waiting': a.push({ id:'continue', label:'Continue', primary:true }); break;
+      case 'foyer:not-yet':
+        a.push({ id:'setup', label:'Set up passkey', primary:true });
+        a.push({ id:'continue', label:'I made one, check again' }); break;
+      case 'foyer:media-password': a.push({ id:'set-password', label:'Save password', primary:true }); break;
+      case 'idp:add-passkey':
+        a.push({ id:'create', label:'Add passkey', primary:true });
+        a.push({ id:'cancel-sheet', label:'Dismiss the phone\'s passkey sheet' });
+        a.push({ id:'skip', label:'Skip for now' }); break;
+      case 'idp:settings-account':
+        a.push({ id:'create', label:'Add passkey (from the Passkeys list)' });
+        if (s.path === 'redirect') a.push({ id:'my-apps', label:'My apps', primary:true });
+        break;
+      case 'idp:apps': a.push({ id:'launch', label:'Launch Foyer', primary:true }); break;
+      case 'idp:branded':
+        a.push({ id:'create', label:'Create passkey', primary:true });
+        a.push({ id:'cancel-sheet', label:'Dismiss the phone\'s passkey sheet' }); break;
+      case 'idp:reauth':
+        a.push({ id:'sign-in', label:'Sign in with passkey', primary:true }); break;
+      case 'idp:code-invalid': break;
+    }
+    if (s.tabs.length > 1 && s.active !== foyerTab && foyerTab >= 0) a.push({ id:'switch-to-foyer', label:'Switch back to the Foyer tab', chrome:true });
+    if (s.tabs.length > 1 && s.active === foyerTab) a.push({ id:'switch-to-idp', label:'Switch to the identity provider tab', chrome:true });
+    if (s.tabs[s.active].origin === 'idp' && s.tabs.length === 1) a.push({ id:'back', label:'Browser back button', chrome:true });
+    if (s.invite !== 'used' && !(p === 'foyer:invite')) a.push({ id:'reopen-invite', label:'Tap the Invite link in the chat again', chrome:true });
+    return a;
+  }
+
+  // Admin: issue a login code, refusing when the Member already has a passkey.
+  function issueCode(s) {
+    if (s.passkeys > 0) { s.log.push({ sys:true, text:'Admin: Member already has a passkey → no login code; ask them to sign in with it.' }); return false; }
+    s.code = 'unused';
+    s.log.push({ sys:true, text:'Admin: checks Invite, not an admin, not disabled, no passkey → issues a single-use login code.' });
+    return true;
+  }
+
+  function goReauth(s) {
+    s.log.push({ sys:true, text:'Portal: starts OIDC sign-in with prompt=login; the identity provider demands a passkey.' });
+    s.tabs[s.active] = { origin:'idp', page:'reauth', url:'/authorize?…&prompt=login' };
+  }
+
+  function openIdp(s) {
+    const target = s.path === 'branded' ? '/foyer/passkey' : '/signup/add-passkey';
+    const lc = `/lc/<code>?redirect=${target}`;
+    let pageName;
+    if (s.code === 'unused') {
+      s.code = 'used'; s.idpSession = 'login code (amr=otp)';
+      s.log.push({ sys:true, text:`Identity provider: redeems the login code, signs the Member in, goes to ${target}.` });
+      pageName = s.path === 'branded' ? 'branded' : 'add-passkey';
+    } else {
+      s.log.push({ sys:true, text:`Identity provider: login code is ${s.code}.` });
+      pageName = 'code-invalid';
+    }
+    const tab = { origin:'idp', page:pageName, url:lc };
+    if (s.path !== 'stock') { s.tabs[s.active] = tab; return; }
+    if (s.browser === 'in-app') {
+      s.tabs = [tab]; s.active = 0;
+      s.log.push({ sys:true, text:'In-app browser: the "new tab" replaced the Foyer page. The Continue button is gone.' });
+      return;
+    }
+    s.tabs = s.tabs.filter(t => t.origin === 'foyer');
+    s.tabs[0] = { origin:'foyer', page:'waiting', url:'/onboarding' };
+    s.tabs.push(tab); s.active = 1; s.tabSwitches++;
+    s.log.push({ sys:true, text:'Browser: opens the identity provider in a new tab.' });
+  }
+
+  function step(prev, id) {
+    if (!actions(prev).some(a => a.id === id)) return prev;
+    const s = clone(prev);
+    s.taps++; s.error = null;
+    const label = actions(prev).find(a => a.id === id).label;
+    s.log.push({ text:`Member: ${label}` });
+    const foyerTab = s.tabs.findIndex(t => t.origin === 'foyer');
+
+    switch (id) {
+      case 'start':
+        if (s.browser === 'in-app') { s.tabs[s.active].page = 'open-in-browser'; s.log.push({ sys:true, text:'Portal: detects an in-app browser from the user agent.' }); break; }
+        if (s.passkeys > 0) { goReauth(s); break; }
+        s.tabs[s.active].page = 'passkey-intro'; s.tabs[s.active].url = '/onboarding'; break;
+      case 'open-browser':
+        s.browser = 'browser'; s.tabs = [{ origin:'foyer', page:'invite', url:'/invite/…' }]; s.active = 0;
+        s.log.push({ sys:true, text:'Phone: the Invite link opens in the real browser. No login code was issued yet, so nothing was wasted.' }); break;
+      case 'continue-anyway':
+        s.tabs[s.active].page = 'passkey-intro'; s.tabs[s.active].url = '/onboarding'; break;
+      case 'setup':
+        if (!issueCode(s)) { goReauth(s); break; }
+        openIdp(s); break;
+      case 'continue':
+        s.log.push({ sys:true, text:`Admin: lists the Member's passkeys → ${s.passkeys}.` });
+        if (s.passkeys === 0) { s.tabs[s.active].page = 'not-yet'; break; }
+        goReauth(s); break;
+      case 'create':
+        if (!webauthnWorks(s)) { s.error = 'Passkeys are not supported in this browser.'; s.log.push({ sys:true, text:'WebAuthn: not available in the in-app browser.' }); break; }
+        s.passkeys++;
+        s.log.push({ sys:true, text:'Identity provider: passkey saved.' });
+        if (page(prev) === 'idp:add-passkey') { s.tabs[s.active].page = 'settings-account'; s.tabs[s.active].url = '/settings/account'; s.log.push({ sys:true, text:'Stock page: always goes to /settings/account. No way back to Foyer.' }); break; }
+        if (page(prev) === 'idp:branded') {
+          s.log.push({ sys:true, text:'Branded page: navigates back to Foyer.' });
+          s.log.push({ sys:true, text:`Admin: lists the Member's passkeys → ${s.passkeys}.` });
+          goReauth(s);
+        }
+        break;
+      case 'cancel-sheet': s.error = 'The operation was cancelled. Please try again.'; break;
+      case 'skip':
+        s.tabs[s.active].page = 'settings-account'; s.tabs[s.active].url = '/settings/account';
+        s.log.push({ sys:true, text:'Stock page: skip recorded for 24 hours; Member lands on account settings without a passkey.' }); break;
+      case 'sign-in':
+        s.provedWithPasskey = true;
+        s.log.push({ sys:true, text:'Identity provider: passkey assertion OK → back to Foyer with a fresh sign-in.' });
+        s.tabs[s.active] = { origin:'foyer', page: s.member === 'new' ? 'media-password' : 'done', url:'/onboarding' };
+        if (s.member !== 'new') { s.invite = 'used'; s.log.push({ sys:true, text:'Admin: Existing member → no Media password step. Invite used.' }); }
+        if (s.tabs.length > 1) { s.tabs = [s.tabs[s.active]]; s.active = 0; }
+        break;
+      case 'set-password':
+        s.invite = 'used'; s.tabs[s.active].page = 'done'; s.tabs[s.active].url = '/';
+        s.log.push({ sys:true, text:'Admin: sets the Media password. Invite used. Onboarding complete.' }); break;
+      case 'my-apps': s.tabs[s.active].page = 'apps'; s.tabs[s.active].url = '/settings/apps'; break;
+      case 'launch':
+        s.tabs[s.active] = { origin:'foyer', page:'passkey-intro', url:'/ (launch URL)' };
+        s.log.push({ sys:true, text:'Portal: the Invite cookie says who this is; asks Admin for their passkeys → ' + s.passkeys + '.' });
+        if (s.passkeys === 0) { s.log.push({ sys:true, text:'Portal: no passkey yet → back to add one.' }); issueCode(s); openIdp(s); break; }
+        goReauth(s); break;
+      case 'switch-to-foyer': s.active = foyerTab; s.tabSwitches++; break;
+      case 'switch-to-idp': s.active = s.tabs.findIndex(t => t.origin === 'idp'); s.tabSwitches++; break;
+      case 'back':
+        s.tabs[s.active] = { origin:'foyer', page:'passkey-intro', url:'/onboarding' };
+        s.log.push({ sys:true, text:'Browser: back to Foyer.' }); break;
+      case 'reopen-invite':
+        s.tabs.push({ origin:'foyer', page:'invite', url:'/invite/…' }); s.active = s.tabs.length - 1;
+        if (s.browser === 'in-app' || s.tabs.length > 2) { s.tabs = [s.tabs[s.active]]; s.active = 0; }
+        s.log.push({ sys:true, text:'Invite is still valid until Onboarding finishes.' }); break;
+    }
+    return s;
+  }
+
+  // Outside events, not Member taps.
+  function timePasses(prev) {
+    const s = clone(prev);
+    if (s.code === 'unused') s.code = 'expired';
+    s.log.push({ sys:true, text:'20 minutes pass.' + (prev.code === 'unused' ? ' The unused login code expires.' : '') });
+    return s;
+  }
+
+  return { PAGES, initial, actions, step, timePasses, page };
+})();
+
+// ---------------------------------------------------------------------------
+// Page (throwaway shell)
+// ---------------------------------------------------------------------------
+let cfg = { path:'redirect', browser:'browser', member:'new' };
+let state = PasskeyGate.initial(cfg.path, cfg.browser, cfg.member);
+let prevState = null;
+
+const SCENARIOS = [
+  { name:'Redirect · happy path', cfg:{ path:'redirect', browser:'browser', member:'new' },
+    text:'The chosen flow. One tab; the Member comes back through the identity provider\'s My apps page.',
+    steps:['start','setup','create','my-apps','launch','sign-in','set-password'] },
+  { name:'Redirect · Member skips', cfg:{ path:'redirect', browser:'browser', member:'new' },
+    text:'The Member taps "Skip for now", then Launch. Admin sees no passkey, so Foyer sends them back with a fresh login code.',
+    steps:['start','setup','skip','my-apps','launch','create','my-apps','launch','sign-in','set-password'] },
+  { name:'Redirect · returns by the Invite link', cfg:{ path:'redirect', browser:'browser', member:'new' },
+    text:'The Member ignores My apps and taps the Invite link in the chat again. Admin refuses a new login code because a passkey exists, so Foyer goes straight to sign-in.',
+    steps:['start','setup','create','reopen-invite','start','sign-in','set-password'] },
+  { name:'Branded · happy path', cfg:{ path:'branded', browser:'browser', member:'new' },
+    text:'A new Member opens the Invite in their phone\'s browser. Watch the tab count and how they get back to Foyer.',
+    steps:['start','setup','create','sign-in','set-password'] },
+  { name:'Stock · happy path', cfg:{ path:'stock', browser:'browser', member:'new' },
+    text:'Same Member, stock page. After saving the passkey they are left on the identity provider\'s account page and must find the Foyer tab themselves.',
+    steps:['start','setup','create','switch-to-foyer','continue','sign-in','set-password'] },
+  { name:'Stock · Member skips', cfg:{ path:'stock', browser:'browser', member:'new' },
+    text:'The Member taps "Skip for now". Foyer cannot stop it on the stock page, only catch it afterwards.',
+    steps:['start','setup','skip','switch-to-foyer','continue','setup','create','switch-to-foyer','continue','sign-in','set-password'] },
+  { name:'Branded · cancels the phone prompt', cfg:{ path:'branded', browser:'browser', member:'new' },
+    text:'The Member dismisses the phone\'s passkey sheet, then tries again. There is nothing to skip to.',
+    steps:['start','setup','cancel-sheet','create','sign-in','set-password'] },
+  { name:'Branded · goes back, then retries', cfg:{ path:'branded', browser:'browser', member:'new' },
+    text:'The Member hits Back on the branded page, then tries again. The first login code is spent; Admin issues a fresh one.',
+    steps:['start','setup','back','setup','create','sign-in','set-password'] },
+  { name:'In-app browser · ignores the warning (stock)', cfg:{ path:'stock', browser:'in-app', member:'new' },
+    text:'The Invite is opened from a chat app. The Member ignores "Open in browser". Passkeys fail and the Foyer page is gone.',
+    steps:['start','continue-anyway','setup','create','reopen-invite','start','open-browser','start','setup','create','switch-to-foyer','continue','sign-in','set-password'] },
+  { name:'In-app browser · follows the warning', cfg:{ path:'branded', browser:'in-app', member:'new' },
+    text:'Same chat app, but the Member taps "Open in browser" first. No login code is issued inside the in-app browser.',
+    steps:['start','open-browser','start','setup','create','sign-in','set-password'] },
+  { name:'Existing member', cfg:{ path:'branded', browser:'browser', member:'existing' },
+    text:'An Existing member keeps their Media password, so the flow ends at the passkey sign-in.',
+    steps:['start','setup','create','sign-in'] },
+];
+let walk = { i:-1, pos:0 };
+
+function render() {
+  const s = state, P = PasskeyGate;
+  // setup bar
+  document.getElementById('setup').innerHTML = [
+    ['path','redirect','Redirect (chosen)'], ['path','branded','Branded page'], ['path','stock','Stock page + Continue'],
+    ['browser','browser','Real browser'], ['browser','in-app','In-app browser'],
+    ['member','new','New member'], ['member','existing','Existing member'],
+  ].map(([k,v,l]) => `<button data-cfg="${k}:${v}" style="${cfg[k]===v?'background:var(--accent);color:#fff;border-color:var(--accent)':''}">${l}</button>`).join('')
+   + `<button data-reset>Reset</button>`;
+
+  // phone
+  const t = s.tabs[s.active], meta = P.PAGES[P.page(s)];
+  const acts = P.actions(s);
+  document.getElementById('phone').innerHTML =
+    `<div class="tabs">${s.tabs.map((x,i)=>`<div class="tab ${i===s.active?'on':''}">${x.origin==='foyer'?'Foyer':'Identity provider'}</div>`).join('')}</div>
+     <div class="url ${t.origin}">${t.origin==='foyer'?'foyer.example.com':'id.example.com'}${t.url}</div>
+     <div class="screen">
+       <div class="who">${meta.who}</div>
+       <h3>${meta.title}</h3><p>${meta.text}</p>
+       ${s.error?`<p class="err">${s.error}</p>`:''}
+       ${acts.filter(a=>!a.chrome).map(a=>`<button class="sbtn ${a.primary?'primary':''}" data-act="${a.id}">${a.label}</button>`).join('')}
+     </div>`;
+
+  // state
+  const ch = k => prevState && JSON.stringify(prevState[k]) !== JSON.stringify(s[k]) ? 'changed' : '';
+  const yn = v => v ? '<span class="yes">yes</span>' : '<span class="no">no</span>';
+  document.getElementById('state').innerHTML = `<dl>
+    <dt>Member is looking at</dt><dd class="${ch('tabs')}">${meta.title} <span style="color:var(--mute)">(${meta.who})</span></dd>
+    <dt>Open tabs</dt><dd class="${ch('tabs')}">${s.tabs.length}</dd>
+    <dt>Passkeys on the account</dt><dd class="${ch('passkeys')}">${s.passkeys}</dd>
+    <dt>Signed in to identity provider</dt><dd class="${ch('idpSession')}">${s.idpSession}</dd>
+    <dt>Login code</dt><dd class="${ch('code')}">${s.code}</dd>
+    <dt>Admin sees a passkey</dt><dd class="${ch('passkeys')}">${yn(s.passkeys>0)}</dd>
+    <dt>Proved by signing in with it</dt><dd class="${ch('provedWithPasskey')}">${yn(s.provedWithPasskey)}</dd>
+    <dt>Invite</dt><dd class="${ch('invite')}">${s.invite}</dd>
+    <dt>Onboarding finished</dt><dd>${yn(P.page(s)==='foyer:done')}</dd>
+    <dt>Member taps · tab switches</dt><dd class="${ch('taps')}">${s.taps} · ${s.tabSwitches}</dd>
+  </dl>
+  <div class="log">${s.log.slice().reverse().map(l=>`<div class="${l.sys?'sys':''}">${l.text}</div>`).join('')}</div>`;
+
+  // free play
+  const all = ['my-apps','launch','start','open-browser','continue-anyway','setup','continue','create','cancel-sheet','skip','sign-in','set-password','switch-to-foyer','switch-to-idp','back','reopen-invite'];
+  const legal = new Map(acts.map(a=>[a.id,a.label]));
+  const names = { 'start':'Get started','open-browser':'Open in browser','continue-anyway':'Continue in in-app browser','setup':'Set up passkey','continue':'Continue / check again','create':'Create passkey','cancel-sheet':'Dismiss passkey sheet','skip':'Skip for now','sign-in':'Sign in with passkey','set-password':'Save Media password','switch-to-foyer':'Switch to Foyer tab','switch-to-idp':'Switch to identity provider tab','back':'Browser back','reopen-invite':'Reopen the Invite link','my-apps':'My apps','launch':'Launch Foyer' };
+  document.getElementById('free').innerHTML = all.map(id=>`<button data-act="${id}" ${legal.has(id)?'':'disabled'}>${names[id]}</button>`).join('') + `<button data-time>20 minutes pass</button>`;
+
+  // walkthroughs
+  document.getElementById('wtabs').innerHTML = SCENARIOS.map((sc,i)=>`<button data-walk="${i}" class="${walk.i===i?'on':''}">${sc.name}</button>`).join('');
+  const w = document.getElementById('walk');
+  if (walk.i < 0) { w.innerHTML = '<p style="color:var(--mute);margin:0">Pick a walkthrough. Starting one resets the demo.</p>'; return; }
+  const sc = SCENARIOS[walk.i];
+  w.innerHTML = `<p style="margin:0">${sc.text}</p><div class="steps">${sc.steps.map((id,j)=>
+    `<button data-step="${j}" class="${j<walk.pos?'done':j===walk.pos?'next':''}" ${j===walk.pos?'':'disabled'}>${j+1}. ${names[id]}</button>`).join('')}</div>
+    ${walk.pos>=sc.steps.length?'<p style="margin:12px 0 0;color:var(--good)">Walkthrough finished.</p>':''}`;
+}
+
+function act(id) { prevState = state; state = PasskeyGate.step(state, id); render(); }
+function reset() { prevState = null; state = PasskeyGate.initial(cfg.path, cfg.browser, cfg.member); render(); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act) { walk = { i:-1, pos:0 }; act(b.dataset.act); }
+  else if (b.dataset.time) { prevState = state; state = PasskeyGate.timePasses(state); render(); }
+  else if (b.dataset.cfg) { const [k,v] = b.dataset.cfg.split(':'); cfg[k] = v; walk = { i:-1, pos:0 }; reset(); }
+  else if (b.hasAttribute('data-reset')) { walk = { i:-1, pos:0 }; reset(); }
+  else if (b.dataset.walk) { walk = { i:+b.dataset.walk, pos:0 }; cfg = { ...SCENARIOS[walk.i].cfg }; reset(); }
+  else if (b.dataset.step) { const id = SCENARIOS[walk.i].steps[walk.pos]; walk.pos++; act(id); }
+});
+render();
+</script>
+</body>
+</html>
