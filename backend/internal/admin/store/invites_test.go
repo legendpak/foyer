@@ -191,7 +191,7 @@ func TestOpenInviteChanges(t *testing.T) {
 	changes := map[string]struct {
 		do    func(*testing.T, *store.Store, string) error
 		check func(store.Invite) bool
-		event string // the %s is the Invite's id
+		event string // ID stands for the Invite's id
 	}{
 		"revoke": {
 			func(t *testing.T, s *store.Store, id string) error {
@@ -270,6 +270,24 @@ func TestOpenInviteChanges(t *testing.T) {
 				wantEvents(t, s, log...)
 			})
 		})
+	}
+}
+
+func TestInviteChangesNeedAnAdmin(t *testing.T) {
+	t.Parallel()
+	s := open(t, config(t.TempDir()))
+	invite, token := issue(t, s, "alice")
+	if err := s.RevokeInvite(t.Context(), invite.ID, ""); err == nil {
+		t.Error("revoked by nobody")
+	}
+	if err := s.AllowMediaAccountReuse(t.Context(), invite.ID, ""); err == nil {
+		t.Error("overridden by nobody")
+	}
+	if _, _, err := s.IssueInvite(t.Context(), store.NewInvite{MemberSub: "sub-alice", MemberUsername: "alice"}); err == nil {
+		t.Error("issued by nobody")
+	}
+	if got := byToken(t, s, token); got != invite {
+		t.Errorf("Invite changed to %+v", got)
 	}
 }
 

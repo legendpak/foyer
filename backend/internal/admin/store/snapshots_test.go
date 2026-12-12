@@ -123,8 +123,8 @@ func TestOnlyTheLastSevenSnapshotsAreKept(t *testing.T) {
 	})
 }
 
-// TestNewSnapshotSurvivesFutureDatedOnes covers a clock that once ran ahead.
-func TestNewSnapshotSurvivesFutureDatedOnes(t *testing.T) {
+// TestNewSnapshotsReplaceFutureDatedOnes covers a clock that once ran ahead.
+func TestNewSnapshotsReplaceFutureDatedOnes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
@@ -139,8 +139,8 @@ func TestNewSnapshotSurvivesFutureDatedOnes(t *testing.T) {
 		}
 		sleepUntil(2, 12, 0)
 		startSnapshots(t, s, 3*time.Hour)
-		sleepUntil(3, 12, 0)
-		want = append([]string{snapshotName(3, 3, 0)}, want[1:]...)
+		sleepUntil(4, 12, 0) // two nights
+		want = append([]string{snapshotName(3, 3, 0), snapshotName(4, 3, 0)}, want[2:]...)
 		if got := snapshots(t, dir); !slices.Equal(got, want) {
 			t.Errorf("kept %v\nwant %v", got, want)
 		}

@@ -91,7 +91,7 @@ func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
 	for rows.Next() {
 		var entry AuditEntry
 		var details []byte
-		err := rows.Scan(&entry.ID, optionalTime{&entry.At}, &entry.ActorKind, &entry.ActorSub, &entry.Event,
+		err := rows.Scan(&entry.ID, storedTime{&entry.At}, &entry.ActorKind, &entry.ActorSub, &entry.Event,
 			&entry.InviteID, &entry.MemberSub, &details)
 		if err != nil {
 			return nil, err

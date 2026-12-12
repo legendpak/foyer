@@ -79,7 +79,7 @@ type NewInvite struct {
 }
 
 // IssueInvite creates an Invite and revokes the Member's previous one as
-// superseded. The token goes in the Invite's link. It can't be read again.
+// superseded, unless it was already finished or revoked. The token goes in the Invite's link. It can't be read again.
 func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, token string, err error) {
 	token, hash := newToken()
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -97,7 +97,7 @@ func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, to
 		var previous string
 		err := tx.QueryRowContext(ctx, `
 			UPDATE invites SET revoked_at = ?, revoked_by = ?
-			WHERE member_sub = ? AND finished_at IS NULL AND revoked_at IS NULL
+			WHERE member_sub = ? AND `+inviteIsLive+`
 			RETURNING id`, at.Unix(), RevokedBySuperseded, n.MemberSub).Scan(&previous)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -132,6 +132,10 @@ func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, to
 	return invite, token, nil
 }
 
+// inviteIsLive matches the index that allows one live Invite per Member. An
+// expired Invite is still live here: SQLite can't index on the current time.
+const inviteIsLive = "finished_at IS NULL AND revoked_at IS NULL"
+
 const selectInvite = `
 	SELECT token_hash, id, member_sub, member_username, media_password_step, created_at, created_by, expires_at,
 		first_opened_at, finished_at, revoked_at, coalesce(revoked_by, ''),
@@ -140,9 +144,9 @@ const selectInvite = `
 
 func scanInvite(scan func(...any) error) (i Invite, tokenHash []byte, err error) {
 	err = scan(&tokenHash, &i.ID, &i.MemberSub, &i.MemberUsername, &i.MediaPasswordStep,
-		optionalTime{&i.CreatedAt}, &i.CreatedBy, optionalTime{&i.ExpiresAt},
-		optionalTime{&i.FirstOpenedAt}, optionalTime{&i.FinishedAt}, optionalTime{&i.RevokedAt}, &i.RevokedBy,
-		optionalTime{&i.MediaAccountReuseAllowedAt}, &i.MediaAccountReuseAllowedBy)
+		storedTime{&i.CreatedAt}, &i.CreatedBy, storedTime{&i.ExpiresAt},
+		storedTime{&i.FirstOpenedAt}, storedTime{&i.FinishedAt}, storedTime{&i.RevokedAt}, &i.RevokedBy,
+		storedTime{&i.MediaAccountReuseAllowedAt}, &i.MediaAccountReuseAllowedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -168,8 +172,7 @@ func (s *Store) InviteByToken(ctx context.Context, token string) (Invite, error)
 
 // InviteByMember returns the Member's open Invite. There is at most one.
 func (s *Store) InviteByMember(ctx context.Context, memberSub string) (Invite, error) {
-	invite, _, err := scanInvite(s.db.QueryRowContext(ctx, selectInvite+`
-		WHERE member_sub = ? AND finished_at IS NULL AND revoked_at IS NULL`, memberSub).Scan)
+	invite, _, err := scanInvite(s.db.QueryRowContext(ctx, selectInvite+"WHERE member_sub = ? AND "+inviteIsLive, memberSub).Scan)
 	if err != nil {
 		return Invite{}, err
 	}
@@ -288,15 +291,4 @@ func (s *Store) ReserveLoginCode(ctx context.Context, inviteID string) error {
 		_, err = tx.ExecContext(ctx, "INSERT INTO login_code_issues (invite_id, issued_at) VALUES (?, ?)", inviteID, at.Unix())
 		return err
 	})
-}
-
-func foundRow(result sql.Result) error {
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return ErrNotFound
-	}
-	return nil
 }

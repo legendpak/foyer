@@ -12,14 +12,14 @@ CREATE TABLE invites (
     first_opened_at                INTEGER,
     finished_at                    INTEGER,
     revoked_at                     INTEGER,
-    revoked_by                     TEXT, -- an admin's sub, or 'superseded'
+    revoked_by                     TEXT    CHECK (revoked_by <> ''), -- an admin's sub, or 'superseded'
     media_account_reuse_allowed_at INTEGER,
-    media_account_reuse_allowed_by TEXT,
+    media_account_reuse_allowed_by TEXT    CHECK (media_account_reuse_allowed_by <> ''),
     CHECK ((revoked_at IS NULL) = (revoked_by IS NULL)),
     CHECK ((media_account_reuse_allowed_at IS NULL) = (media_account_reuse_allowed_by IS NULL))
 ) STRICT;
 
--- One live Invite per Member.
+-- One live Invite per Member. An expired Invite counts until a new one replaces it.
 CREATE UNIQUE INDEX invites_live ON invites (member_sub)
 WHERE finished_at IS NULL AND revoked_at IS NULL;
 

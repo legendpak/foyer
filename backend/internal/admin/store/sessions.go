@@ -31,7 +31,7 @@ type NewAdminSession struct {
 // current time and idleSince.
 const sessionIsLive = "expires_at > ? AND last_seen_at > ?"
 
-func refreshTokenOf(idHash []byte) place {
+func refreshTokenPlace(idHash []byte) place {
 	return place{column: "admin_sessions.refresh_token", row: idHash}
 }
 
@@ -45,7 +45,7 @@ func (s *Store) CreateAdminSession(ctx context.Context, n NewAdminSession) (toke
 			INSERT INTO admin_sessions
 				(id_hash, sub, username, refresh_token, id_token_issued_at, auth_time, created_at, last_seen_at, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			hash, n.Sub, n.Username, s.cipher.encrypt(n.RefreshToken, refreshTokenOf(hash)),
+			hash, n.Sub, n.Username, s.cipher.encrypt(n.RefreshToken, refreshTokenPlace(hash)),
 			n.IDTokenIssuedAt.Unix(), n.AuthTime.Unix(), at.Unix(), at.Unix(), at.Add(s.cfg.SessionMax).Unix())
 		if err != nil {
 			return fmt.Errorf("insert the Admin session: %w", err)
@@ -72,15 +72,15 @@ func (s *Store) UseAdminSession(ctx context.Context, token string) (AdminSession
 		WHERE id_hash = ? AND `+sessionIsLive+`
 		RETURNING sub, username, refresh_token, id_token_issued_at, auth_time, created_at, last_seen_at, expires_at`,
 		at.Unix(), hash, at.Unix(), s.idleSince(at)).Scan(
-		&session.Sub, &session.Username, &refreshToken, optionalTime{&session.IDTokenIssuedAt}, optionalTime{&session.AuthTime},
-		optionalTime{&session.CreatedAt}, optionalTime{&session.LastSeenAt}, optionalTime{&session.ExpiresAt})
+		&session.Sub, &session.Username, &refreshToken, storedTime{&session.IDTokenIssuedAt}, storedTime{&session.AuthTime},
+		storedTime{&session.CreatedAt}, storedTime{&session.LastSeenAt}, storedTime{&session.ExpiresAt})
 	if errors.Is(err, sql.ErrNoRows) {
 		return AdminSession{}, ErrNotFound
 	}
 	if err != nil {
 		return AdminSession{}, err
 	}
-	if session.RefreshToken, err = s.cipher.decrypt(refreshToken, refreshTokenOf(hash)); err != nil {
+	if session.RefreshToken, err = s.cipher.decrypt(refreshToken, refreshTokenPlace(hash)); err != nil {
 		return AdminSession{}, err
 	}
 	return session, nil
@@ -97,7 +97,7 @@ func (s *Store) RefreshAdminSession(ctx context.Context, token, refreshToken str
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE admin_sessions SET refresh_token = ?, id_token_issued_at = ?
 		WHERE id_hash = ? AND `+sessionIsLive,
-		s.cipher.encrypt(refreshToken, refreshTokenOf(hash)), idTokenIssuedAt.Unix(), hash, at.Unix(), s.idleSince(at))
+		s.cipher.encrypt(refreshToken, refreshTokenPlace(hash)), idTokenIssuedAt.Unix(), hash, at.Unix(), s.idleSince(at))
 	if err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -30,12 +31,13 @@ func (s *Store) RunSnapshots(ctx context.Context, at time.Duration) error {
 	}
 	for {
 		next := nextSnapshot(time.Now(), at)
-		// Wait again if the clock was set back meanwhile.
+		// Look at the clock every minute, so that setting it or suspending the
+		// machine doesn't move the snapshot.
 		for wait := time.Until(next); wait > 0; wait = time.Until(next) {
 			select {
 			case <-ctx.Done():
 				return nil
-			case <-time.After(wait):
+			case <-time.After(min(wait, time.Minute)):
 			}
 		}
 		name, err := s.snapshot(ctx)
@@ -84,19 +86,26 @@ func (s *Store) snapshot(ctx context.Context) (name string, err error) {
 	return name, s.pruneSnapshots(name)
 }
 
-// pruneSnapshots keeps the new snapshot and the latest of the others. Files from
-// a time when the clock was ahead can have later names than the new one.
+// pruneSnapshots keeps the new snapshot and the latest of the others. Those dated
+// after the new one come from a clock that ran ahead, and are the first to go.
 func (s *Store) pruneSnapshots(newest string) error {
 	files, err := os.ReadDir(s.cfg.Dir) // sorted by name
 	if err != nil {
 		return err
 	}
-	var others []string
+	var earlier, later []string
 	for _, file := range files {
-		if _, err := time.Parse(snapshotLayout, file.Name()); err == nil && file.Name() != newest {
-			others = append(others, file.Name())
+		name := file.Name()
+		if _, err := time.Parse(snapshotLayout, name); err != nil {
+			continue
+		}
+		if name < newest {
+			earlier = append(earlier, name)
+		} else if name > newest {
+			later = append(later, name)
 		}
 	}
+	others := slices.Concat(later, earlier)
 	for _, name := range others[:max(len(others)-(snapshotsKept-1), 0)] {
 		if err := os.Remove(filepath.Join(s.cfg.Dir, name)); err != nil {
 			return err

@@ -76,7 +76,7 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 // prepare checks that the data directory is writable and returns the path of
-// the database file, which only Admin's own user may read.
+// the database file. If it creates the file, only Admin's own user may read it.
 func prepare(dir string) (string, error) {
 	if dir == "" {
 		return "", errors.New("no data directory")
@@ -135,20 +135,32 @@ func inTx(ctx context.Context, db *sql.DB, do func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// foundRow returns ErrNotFound if an update matched nothing.
+func foundRow(result sql.Result) error {
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // now is the current time as the database stores it.
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
 
-// optionalTime scans a nullable time column. NULL is the zero time.
-type optionalTime struct{ to *time.Time }
+// storedTime scans a time column. NULL is the zero time.
+type storedTime struct{ to *time.Time }
 
-func (o optionalTime) Scan(value any) error {
+func (s storedTime) Scan(value any) error {
 	var seconds sql.Null[int64]
 	if err := seconds.Scan(value); err != nil {
 		return err
 	}
-	*o.to = time.Time{}
+	*s.to = time.Time{}
 	if seconds.Valid {
-		*o.to = time.Unix(seconds.V, 0).UTC()
+		*s.to = time.Unix(seconds.V, 0).UTC()
 	}
 	return nil
 }

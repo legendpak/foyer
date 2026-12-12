@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../backend"
 
 admin_only="$(go list -m)/internal/admin"
-dependencies=$(go list -deps ./cmd/portal)
+# Build constraints can differ between the platforms the images are built for.
+dependencies=$(for arch in amd64 arm64; do
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go list -deps ./cmd/portal || exit 1
+done | sort -u)
 
 if [[ -z $(go list "./internal/admin/..." 2>/dev/null) ]]; then
 	echo "No packages under $admin_only: update this check to where they moved." >&2

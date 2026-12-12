@@ -52,7 +52,8 @@ func version(t *testing.T, db *sql.DB) int {
 }
 
 // TestMigrateFromEachEarlierVersion covers the embedded migrations, including
-// ones added later: a database left at any version ends with today's schema.
+// ones added later: a database left at any version ends with today's schema. It
+// doesn't check rows: a migration that rewrites a table needs its own test.
 func TestMigrateFromEachEarlierVersion(t *testing.T) {
 	t.Parallel()
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
