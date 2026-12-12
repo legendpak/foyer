@@ -4,10 +4,12 @@ package mediaserver
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -29,14 +31,14 @@ var ErrAccountNotFound = errors.New("no unique media account with exactly this n
 // Client calls the media server with an API key. It is safe for concurrent use.
 // It never puts the API key or a password in an error.
 type Client struct {
-	url    string
-	apiKey string
+	baseURL string
+	apiKey  string
 }
 
-// NewClient returns a Client for the media server at url, a base URL without a
+// NewClient returns a Client for the media server at baseURL, which has no
 // trailing slash.
-func NewClient(url, apiKey string) *Client {
-	return &Client{url: url, apiKey: apiKey}
+func NewClient(baseURL, apiKey string) *Client {
+	return &Client{baseURL: baseURL, apiKey: apiKey}
 }
 
 // Account is a Member's account on the media server. Only FindAccount makes a
@@ -69,7 +71,7 @@ func (c *Client) FindAccount(ctx context.Context, username string) (Account, err
 		LastLoginDate *time.Time `json:"LastLoginDate"`
 	}
 	if err := json.Unmarshal(answer, &users); err != nil {
-		return Account{}, fmt.Errorf("list media accounts: %w", err)
+		return Account{}, errors.New("list media accounts: the answer isn't a list of accounts")
 	}
 
 	var found []Account
@@ -121,7 +123,7 @@ func (c *Client) SetPassword(ctx context.Context, account Account, password stri
 func (c *Client) call(ctx context.Context, method, path string, body []byte, wantStatus int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -129,12 +131,11 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, wan
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// Not an http.Client: it follows redirects, and a 307 would send the password
-	// on to another address. Its errors also quote the Location header, in which a
-	// server could repeat the request.
+	// Not an http.Client, because it follows redirects, and a 307 would send the
+	// password on to another address.
 	res, err := http.DefaultTransport.RoundTrip(req)
 	if err != nil {
-		return nil, err
+		return nil, withoutAnswer(err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != wantStatus {
@@ -142,10 +143,22 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, wan
 	}
 	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	if err != nil {
-		return nil, err
+		return nil, withoutAnswer(err)
 	}
 	if len(answer) > maxAnswer {
 		return nil, errors.New("the answer is too long")
 	}
 	return answer, nil
+}
+
+// withoutAnswer returns err if it is about the connection. Any other error from
+// net/http may quote the answer, in which a broken server could repeat the API
+// key and the password.
+func withoutAnswer(err error) error {
+	_, isNetwork := errors.AsType[net.Error](err)
+	_, isCertificate := errors.AsType[*tls.CertificateVerificationError](err)
+	if isNetwork || isCertificate || errors.Is(err, context.Canceled) {
+		return err
+	}
+	return errors.New("the answer is broken")
 }

@@ -98,6 +98,9 @@ func TestFindAccountFailsOnUnexpectedAnswer(t *testing.T) {
 			fake := fakes.NewMediaServer(t)
 			fake.RespondWith(answer)
 			_, err := newClient(fake).FindAccount(t.Context(), "alice")
+			if err != nil && strings.Contains(err.Error(), "yesterday") {
+				t.Errorf("the error repeats the answer: %v", err)
+			}
 			if err == nil || errors.Is(err, mediaserver.ErrAccountNotFound) {
 				t.Errorf("got %v, want another error than ErrAccountNotFound", err)
 			}
@@ -175,6 +178,16 @@ func TestSetPasswordFailure(t *testing.T) {
 			fake.RespondWith(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Location", "http://[bad/"+req.Header.Get("Authorization")+password)
 				w.WriteHeader(http.StatusTemporaryRedirect)
+			})
+		},
+		"malformed answer that repeats the request": func(fake *fakes.MediaServer) {
+			fake.RespondWith(func(w http.ResponseWriter, req *http.Request) {
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				_, _ = conn.Write([]byte("HTTP/1.1 204 No Content\r\n" + req.Header.Get("Authorization") + password + "\r\n\r\n"))
 			})
 		},
 		// Such as a login page in front of the media server.

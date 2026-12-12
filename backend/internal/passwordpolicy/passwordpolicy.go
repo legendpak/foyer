@@ -25,9 +25,10 @@ const (
 	// minScore is zxcvbn's "safely unguessable": about 10^8 guesses, for a
 	// sign-in that the media server throttles.
 	minScore = 3
-	// maxExtraDigits is how many digits next to context words don't make the
-	// password any harder to guess than minScore asks for, such as a full date.
-	maxExtraDigits = 8
+	// maxExtra is how many digits, and how many other characters, next to
+	// context words still leave them a context word. A full date has 8 digits,
+	// which is no more guesses than minScore asks for.
+	maxExtra = 8
 )
 
 // Reason says why a password was rejected. Its values are stable codes that may
@@ -45,7 +46,7 @@ const (
 	// can't be typed at sign-in or sent unchanged.
 	UnsupportedCharacter Reason = "unsupported_character"
 	// ContextWord means that the password is only context words, give or take
-	// punctuation and a few digits.
+	// a few digits and some punctuation.
 	ContextWord Reason = "context_word"
 	// Guessable means that the password scores as easy to guess.
 	Guessable Reason = "guessable"
@@ -90,7 +91,8 @@ const standIns = "\x00\x01\x02\x03\x04\x05\x06\x07\x08" +
 // score returns the zxcvbn score, from 0 to 4. The library takes every byte for
 // a character, so it misses repeats and context words that aren't ASCII. Each
 // such character is therefore replaced by one byte. Two characters may share
-// a stand-in, which can only make a password look simpler than it is.
+// a stand-in, which can make a password look simpler than it is. A run through
+// an alphabet that isn't Latin is found only in part.
 func score(password string, words []string) int {
 	replace := func(s string) string {
 		return strings.Map(func(r rune) rune {
@@ -129,9 +131,13 @@ func expandContextWords(entries []string) []string {
 }
 
 // isContextWords reports whether password is nothing but words, in any order
-// and number, apart from punctuation and up to maxExtraDigits digits.
+// and number, apart from up to maxExtra digits and maxExtra characters of
+// punctuation.
 func isContextWords(password string, words []string) bool {
 	rest := keepWordRunes(strings.ToLower(password))
+	if utf8.RuneCountInString(password)-utf8.RuneCountInString(rest) > maxExtra {
+		return false
+	}
 	// extra[i] is the fewest extra digits with which rest[:i] can be built, or
 	// -1 if it can't.
 	extra := make([]int, len(rest)+1)
@@ -157,7 +163,7 @@ func isContextWords(password string, words []string) bool {
 		}
 	}
 	digits := extra[len(rest)]
-	return digits >= 0 && digits <= maxExtraDigits && digits < utf8.RuneCountInString(rest)
+	return digits >= 0 && digits <= maxExtra && digits < utf8.RuneCountInString(rest)
 }
 
 func keepWordRunes(s string) string {

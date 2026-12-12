@@ -40,6 +40,9 @@ func TestCheckLocal(t *testing.T) {
 		"context words in a passphrase": {
 			"alice waters seven purple cactuses", passwordpolicy.Accepted,
 		},
+		"context words and 8 symbols":  {"-alice--smith_!?!.", passwordpolicy.ContextWord},
+		"context word and 9 symbols":   {"alicesmith#%^&(@~{|", passwordpolicy.Accepted},
+		"context word and emoji":       {"alice🐙🌵🚀🍕🎸🦄🐢🌋🧊🪐", passwordpolicy.Accepted},
 		"context word and 9 digits":    {"alicesmith839201748", passwordpolicy.Accepted},
 		"context word and many digits": {"Alice839201748392", passwordpolicy.Accepted},
 
