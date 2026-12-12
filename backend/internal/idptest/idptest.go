@@ -45,6 +45,7 @@ const (
 // User is a user of the fake.
 type User struct {
 	Sub, Username, Name, Email string
+	DisplayName                string // the claim is left out if empty
 	Groups                     []string
 
 	Disabled   bool // refused with invalid_grant
@@ -172,9 +173,9 @@ func (p *IdP) Forge() {
 	p.forge = true
 }
 
-// HoldTokens makes the token endpoint wait, once it has the request, until
-// release is called.
-func (p *IdP) HoldTokens() (release func()) {
+// HoldRefreshes makes refresh requests wait for an answer until release is
+// called.
+func (p *IdP) HoldRefreshes() (release func()) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	held := make(chan struct{})
@@ -275,7 +276,7 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	held := p.held
 	p.mu.Unlock()
-	if held != nil {
+	if held != nil && r.Form.Get("grant_type") == "refresh_token" {
 		<-held
 	}
 
@@ -340,7 +341,6 @@ func (p *IdP) idToken(user User, g grant) string {
 		"amr":                []string{"phr"},
 		"type":               "id-token",
 		"name":               user.Name,
-		"display_name":       user.Name,
 		"given_name":         user.Name,
 		"family_name":        "",
 		"preferred_username": user.Username,
@@ -348,6 +348,9 @@ func (p *IdP) idToken(user User, g grant) string {
 		"email":              user.Email,
 		"email_verified":     true,
 		"groups":             user.Groups,
+	}
+	if user.DisplayName != "" {
+		claims["display_name"] = user.DisplayName
 	}
 	if p.tamper != nil {
 		p.tamper(claims)

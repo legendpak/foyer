@@ -36,8 +36,9 @@ type refresh struct {
 // longer, so that a copied session doesn't stay hidden from the identity
 // provider, which ends a sign-in when a spent token comes back.
 //
-// After ErrUnavailable the same tokens may be tried again. After the error of
-// ctx too. After any other error the sign-in is over.
+// After ErrUnavailable, or the error of ctx, try the same tokens again: they
+// work unless the identity provider's answer was lost. After any other error
+// the sign-in is over.
 func (c *Client) Refresh(ctx context.Context, tokens Tokens) (Tokens, error) {
 	if !c.due(tokens) {
 		return tokens, nil
@@ -103,8 +104,9 @@ func (c *Client) spend(ctx context.Context, tokens Tokens) (Tokens, error) {
 		return Tokens{}, err
 	}
 	ctx = oidc.ClientContext(ctx, c.http)
-	// Checking the old token fetches the keys if they aren't known yet. Without
-	// them the new tokens would be lost after the refresh token is spent.
+	// Checking the old token fetches the keys if they aren't known yet, even if
+	// it has expired: the signature comes first. Without the keys the new tokens
+	// would be lost after the refresh token is spent.
 	if _, err := p.verifier.Verify(ctx, tokens.ID); keysUnavailable(err) {
 		return Tokens{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}

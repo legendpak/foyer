@@ -33,17 +33,18 @@ type session struct {
 }
 
 // sessions keeps each Member's session in a sealed cookie. It remembers only
-// which sessions were signed out, so that neither a refresh that was running
-// nor a copy of the cookie brings one back. A restart forgets them. Then a copy
-// works until its refresh token is spent or expires.
+// which sessions were signed out or replaced by a new sign-in, so that neither
+// a refresh that was running nor a copy of the cookie brings one back. A
+// restart forgets them. Then a copy works until its refresh token is spent or
+// expires.
 type sessions struct {
 	signin    *signin.Client
 	sealer    *seal.Sealer
 	mapGroups func(claim []string) (serviceGroups, trustTiers []string)
 	now       func() time.Time
 
-	mu        sync.Mutex
-	signedOut map[string]time.Time // by session ID, until no browser keeps the cookie
+	mu    sync.Mutex
+	ended map[string]time.Time // by session ID, until no browser keeps the cookie
 }
 
 func newSessions(client *signin.Client, config Config) (*sessions, error) {
@@ -56,28 +57,36 @@ func newSessions(client *signin.Client, config Config) (*sessions, error) {
 		sealer:    sealer,
 		mapGroups: config.MapGroups,
 		now:       config.Now,
-		signedOut: map[string]time.Time{},
+		ended:     map[string]time.Time{},
 	}, nil
 }
 
-// start gives the browser a new session.
-func (s *sessions) start(w http.ResponseWriter, tokens signin.Tokens) error {
+// start gives the browser a new session in place of the one it has.
+func (s *sessions) start(w http.ResponseWriter, r *http.Request, tokens signin.Tokens) error {
+	s.forget(r)
 	return s.set(w, session{ID: rand.Text(), Tokens: tokens})
 }
 
 // end signs the request's session out, if it has one.
 func (s *sessions) end(w http.ResponseWriter, r *http.Request) {
-	if current, err := s.read(r); err == nil {
-		s.mu.Lock()
-		for id, until := range s.signedOut {
-			if s.now().After(until) {
-				delete(s.signedOut, id)
-			}
-		}
-		s.signedOut[current.ID] = s.now().Add(sessionLifetime)
-		s.mu.Unlock()
-	}
+	s.forget(r)
 	seal.ClearCookie(w, sessionCookie)
+}
+
+// forget makes every copy of the request's session cookie worthless.
+func (s *sessions) forget(r *http.Request) {
+	current, err := s.read(r)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, until := range s.ended {
+		if s.now().After(until) {
+			delete(s.ended, id)
+		}
+	}
+	s.ended[current.ID] = s.now().Add(sessionLifetime)
 }
 
 // load puts the Member of the request's session in its context, after
@@ -96,9 +105,12 @@ func (s *sessions) load(next http.Handler) http.Handler {
 			http.Error(w, "the identity provider is unavailable", http.StatusServiceUnavailable)
 			return
 		case errors.Is(err, http.ErrNoCookie):
-		case errors.Is(err, errSignedOutMeanwhile):
-			// Signing out cleared the cookie. The browser may have a new
-			// session by now.
+		case errors.Is(err, errEnded):
+			// The request may be older than the browser's cookie, which may
+			// hold a new session by now. So it stays.
+		case errors.Is(err, seal.ErrTooLarge):
+			slog.Error("refresh session", "error", err)
+			seal.ClearCookie(w, sessionCookie)
 		default:
 			slog.Info("session ended", "error", err)
 			seal.ClearCookie(w, sessionCookie)
@@ -107,10 +119,7 @@ func (s *sessions) load(next http.Handler) http.Handler {
 	})
 }
 
-var (
-	errSignedOut          = errors.New("the Member signed out")
-	errSignedOutMeanwhile = errors.New("the Member signed out during the refresh")
-)
+var errEnded = errors.New("the session was signed out or replaced")
 
 // member returns the Member of the request's session. If it refreshed the
 // session it sets the new cookie.
@@ -119,12 +128,12 @@ func (s *sessions) member(w http.ResponseWriter, r *http.Request) (auth.Member, 
 	if err != nil {
 		return auth.Member{}, err
 	}
-	if s.isSignedOut(current) {
-		return auth.Member{}, errSignedOut
+	if s.hasEnded(current) {
+		return auth.Member{}, errEnded
 	}
 	tokens, err := s.signin.Refresh(r.Context(), current.Tokens)
-	if s.isSignedOut(current) {
-		return auth.Member{}, errSignedOutMeanwhile
+	if s.hasEnded(current) { // meanwhile
+		return auth.Member{}, errEnded
 	}
 	if err != nil {
 		return auth.Member{}, err
@@ -150,11 +159,11 @@ func (s *sessions) member(w http.ResponseWriter, r *http.Request) (auth.Member, 
 	}, nil
 }
 
-func (s *sessions) isSignedOut(current session) bool {
+func (s *sessions) hasEnded(current session) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.signedOut[current.ID]
-	return ok
+	_, ended := s.ended[current.ID]
+	return ended
 }
 
 // read returns the session in the request's cookie, or http.ErrNoCookie.

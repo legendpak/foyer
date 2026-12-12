@@ -355,7 +355,7 @@ func TestConcurrentRequestsSpendRefreshTokenOnce(t *testing.T) {
 	stale := s.sessionCookie()
 	s.advance(16 * time.Minute)
 
-	release := s.idp.HoldTokens()
+	release := s.idp.HoldRefreshes()
 	defer release()
 	var requests sync.WaitGroup
 	for range 10 {
@@ -388,7 +388,7 @@ func TestAbandonedRefreshKeepsSession(t *testing.T) {
 	s := newSite(t)
 	s.signIn()
 	s.advance(16 * time.Minute)
-	release := s.idp.HoldTokens()
+	release := s.idp.HoldRefreshes()
 	defer release()
 	ctx, leave := context.WithCancel(t.Context())
 	defer leave()
@@ -447,9 +447,6 @@ func TestSignOut(t *testing.T) {
 	s.wantSession(http.StatusUnauthorized, noSession)
 	s.setSessionCookie(copied)
 	s.wantSession(http.StatusUnauthorized, noSession)
-	if s.sessionCookie() != "" {
-		t.Error("the browser still has the copied session cookie")
-	}
 
 	for _, request := range s.idp.Requests("") {
 		if strings.Contains(request.Path, "revo") {
@@ -463,7 +460,7 @@ func TestSignOutWhileSessionRefreshes(t *testing.T) {
 	s := newSite(t)
 	s.signIn()
 	s.advance(16 * time.Minute)
-	release := s.idp.HoldTokens()
+	release := s.idp.HoldRefreshes()
 	defer release()
 	var late sync.WaitGroup
 	late.Go(func() {
@@ -483,6 +480,59 @@ func TestSignOutWhileSessionRefreshes(t *testing.T) {
 	if s.sessionCookie() != "" {
 		t.Error("the refresh brought the session back")
 	}
+}
+
+// A request of the old session that is still waiting for a refresh must not
+// touch the cookie of the new one.
+func TestNewSignInWhileOldSessionRefreshes(t *testing.T) {
+	t.Parallel()
+	ben := idptest.User{Sub: "u-2", Username: "ben"}
+	const benSession = `{"username":"ben","displayName":"","email":"","serviceGroups":[],"trustTiers":[]}`
+	for name, disabled := range map[string]bool{"refreshed": false, "refused": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSite(t)
+			s.signIn()
+			old := s.sessionCookie()
+			s.advance(16 * time.Minute)
+			release := s.idp.HoldRefreshes()
+			defer release()
+			var late sync.WaitGroup
+			late.Go(func() {
+				if res := s.get("/api/session"); res.status != http.StatusUnauthorized || len(res.cookies) != 0 {
+					t.Errorf("late answer: status = %d, cookies = %v", res.status, res.cookies)
+				}
+			})
+			s.waitForRefresh()
+			s.idp.SignIn(ben)
+			s.signIn()
+			user := ana
+			user.Disabled = disabled
+			s.idp.Update(user)
+			release()
+			late.Wait()
+			s.wantSession(http.StatusOK, benSession)
+
+			// One with the old cookie that arrives after all that.
+			current := s.sessionCookie()
+			s.setSessionCookie(old)
+			if res := s.get("/api/session"); res.status != http.StatusUnauthorized || len(res.cookies) != 0 {
+				t.Errorf("later answer: status = %d, cookies = %v", res.status, res.cookies)
+			}
+			s.setSessionCookie(current)
+			s.wantSession(http.StatusOK, benSession)
+		})
+	}
+}
+
+func TestDisplayName(t *testing.T) {
+	t.Parallel()
+	s := newSite(t)
+	user := ana
+	user.DisplayName = "Annie"
+	s.idp.SignIn(user)
+	s.signIn()
+	s.wantSession(http.StatusOK, strings.Replace(anaSession, "Ana Example", "Annie", 1))
 }
 
 func TestSignOutWhenIdentityProviderIsDown(t *testing.T) {

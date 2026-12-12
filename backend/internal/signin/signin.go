@@ -4,6 +4,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -156,9 +157,10 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request, options Options) 
 }
 
 // Finish handles the request to CallbackPath: it checks the flow, exchanges the
-// code and checks the ID token. It clears the flow cookie, unless the callback
-// is for another sign-in, and leaves the rest of the response to the caller. An error other than ErrDenied and
-// ErrUnavailable means the callback can't be trusted.
+// code and checks the ID token. It clears the flow cookie if the callback
+// belongs to that flow, and leaves the rest of the response to the caller. An
+// error other than ErrDenied and ErrUnavailable means that this sign-in can't
+// be finished and the person has to start again.
 func (c *Client) Finish(w http.ResponseWriter, r *http.Request) (Result, error) {
 	w.Header().Set("Cache-Control", "no-store")
 	f, err := c.readFlow(r)
@@ -360,7 +362,7 @@ func ReadIdentity(idToken string) (Identity, error) {
 	identity := Identity{
 		Sub:         c.Sub,
 		Username:    c.Username,
-		DisplayName: c.Name,
+		DisplayName: cmp.Or(c.DisplayName, c.Name),
 		Email:       c.Email,
 		Groups:      c.Groups,
 	}
@@ -371,13 +373,16 @@ func ReadIdentity(idToken string) (Identity, error) {
 }
 
 type claims struct {
-	Sub      string   `json:"sub"`
-	Nonce    string   `json:"nonce"`
-	Username string   `json:"preferred_username"`
-	Name     string   `json:"name"`
-	Email    string   `json:"email"`
-	Groups   []string `json:"groups"`
-	AuthTime int64    `json:"auth_time"`
+	Sub      string `json:"sub"`
+	Nonce    string `json:"nonce"`
+	Username string `json:"preferred_username"`
+	Name     string `json:"name"`
+	// Not a standard claim. The identity provider makes name from the first and
+	// last name, and sends the name the person chose here.
+	DisplayName string   `json:"display_name"`
+	Email       string   `json:"email"`
+	Groups      []string `json:"groups"`
+	AuthTime    int64    `json:"auth_time"`
 }
 
 func (c *claims) read(idToken string) error {

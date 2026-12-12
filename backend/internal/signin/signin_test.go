@@ -418,7 +418,7 @@ func TestKeysUnavailable(t *testing.T) {
 		t.Fatal(a.err)
 	}
 
-	a.advance(time.Hour)
+	a.advance(2 * time.Hour) // the ID token has expired too
 	a.idp.SetDown(idptest.KeysPath)
 	restarted := a.newClient(nil)
 	if _, err := restarted.Refresh(t.Context(), a.result.Tokens); !errors.Is(err, signin.ErrUnavailable) {

@@ -90,7 +90,7 @@ func (p *portal) callback(w http.ResponseWriter, r *http.Request) {
 		refuseSignIn(w, err)
 		return
 	}
-	if err := p.sessions.start(w, result.Tokens); err != nil {
+	if err := p.sessions.start(w, r, result.Tokens); err != nil {
 		slog.Error("start session", "error", err)
 		http.Error(w, "Signing in failed.", http.StatusInternalServerError)
 		return
