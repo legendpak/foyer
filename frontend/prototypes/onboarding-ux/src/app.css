@@ -1,0 +1,57 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+/* Foyer theme: a block of --ui-* variables, keyed by [data-theme]. Tracearr-ish: neutral, dark-first, small radius. */
+:root[data-theme="foyer"] {
+	color-scheme: dark light;
+	--ui-background: light-dark(oklch(0.985 0 0), oklch(0.145 0 0));
+	--ui-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+	--ui-muted: light-dark(oklch(0.955 0 0), oklch(0.205 0 0));
+	--ui-muted-foreground: light-dark(oklch(0.48 0 0), oklch(0.708 0 0));
+	--ui-border: light-dark(oklch(0.9 0 0), oklch(0.27 0 0));
+	--ui-input: light-dark(oklch(0.9 0 0), oklch(0.3 0 0));
+	--ui-primary: light-dark(oklch(0.55 0.17 250), oklch(0.68 0.15 245));
+	--ui-primary-foreground: oklch(0.985 0 0);
+	--ui-ring: oklch(0.68 0.15 245);
+	--ui-radius: 0.5rem;
+	--ui-font-size: 1rem; /* 16px inputs: iOS won't zoom on focus */
+	--ui-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
+
+/* One set of tokens: the --ui-* variables feed Tailwind. */
+@theme inline {
+	--color-bg: var(--ui-background);
+	--color-fg: var(--ui-foreground);
+	--color-muted: var(--ui-muted);
+	--color-muted-fg: var(--ui-muted-foreground);
+	--color-line: var(--ui-border);
+	--color-primary: var(--ui-primary);
+	--color-primary-fg: var(--ui-primary-foreground);
+	--color-up: oklch(0.72 0.17 150);
+	--color-down: oklch(0.64 0.21 25);
+	--color-maint: oklch(0.8 0.15 85);
+	--radius-ui: var(--ui-radius);
+	--font-sans: var(--ui-font-sans);
+}
+
+html, body { background: var(--ui-background); color: var(--ui-foreground); font-family: var(--ui-font-sans); }
+body { min-height: 100dvh; -webkit-tap-highlight-color: transparent; }
+.pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+.pt-safe { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+
+/* SvelteKit's route announcer ships an inline style attribute, which style-src 'self' blocks.
+   The header allows exactly that attribute by hash; this rule keeps it hidden if the hash ever drifts. */
+#svelte-announcer { position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }
+
+/* web.css leaves Timeline unlaid-out (its docs say: lay an item out as a grid). Marker column + content column. */
+[data-slot='timeline'] { display: flex; flex-direction: column; list-style: none; padding: 0; margin: 0; }
+[data-slot='timeline-item'] { position: relative; display: grid; grid-template-columns: 1.75rem 1fr; column-gap: 0.75rem; padding-bottom: 1.25rem; }
+[data-slot='timeline-item'] > :not([data-slot='timeline-marker'], [data-slot='timeline-connector']) { grid-column: 2; }
+[data-slot='timeline-marker'] { grid-column: 1; grid-row: 1 / span 4; justify-self: center; align-self: start; margin-top: 0.3rem; min-width: 0.75rem; min-height: 0.75rem; border-radius: 999px; background: var(--ui-border); }
+[data-slot='timeline-connector'] { position: absolute; left: calc(0.875rem - 0.5px); top: 2rem; bottom: 0.25rem; width: 1px; background: var(--ui-border); }
+[data-slot='timeline-item'][data-last] > [data-slot='timeline-connector'] { display: none; }
+[data-slot='timeline-time'] { font-size: 0.75rem; color: var(--ui-muted-foreground); }
+[data-slot='timeline-description'] { font-size: 0.875rem; }

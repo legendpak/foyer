@@ -1,0 +1,1 @@
+{ "name": "foyer-frontend", "private": true, "workspaces": ["prototypes/*"] }

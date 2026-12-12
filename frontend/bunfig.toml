@@ -1,0 +1,3 @@
+[install]
+# Release-age floor: only install versions published at least 1 day ago.
+minimumReleaseAge = 86400

@@ -1,0 +1,30 @@
+{
+  "name": "onboarding-ux-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "serve": "vite build && cd server && go run . -dir ../build",
+    "serve:strict": "vite build && cd server && go run . -dir ../build -csp=strict",
+    "csp-check": "node csp-check.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "playwright": "^1.66.0",
+    "svelte": "^5.60.2",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@lucide/svelte": "^1.89.0",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/svelte": "0.1.0-beta.25"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}

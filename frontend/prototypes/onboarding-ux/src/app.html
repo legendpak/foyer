@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en" data-theme="foyer">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<!-- UI SDK: no nonce, so it adds its CSS as constructed style sheets, which CSP doesn't block. -->
+		<meta property="csp-nonce" />
+		<title>Foyer (prototype)</title>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div class="contents">%sveltekit.body%</div>
+	</body>
+</html>
