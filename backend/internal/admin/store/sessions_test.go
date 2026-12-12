@@ -213,7 +213,11 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 	if err := s.RecordAudit(t.Context(), want); err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range []string{"UPDATE audit_log SET event = 'changed'", "DELETE FROM audit_log"} {
+	for _, query := range []string{
+		"UPDATE audit_log SET event = 'changed'",
+		"DELETE FROM audit_log",
+		"INSERT OR REPLACE INTO audit_log (id, at, actor_kind, event, details) VALUES (1, 0, 'system', 'changed', '{}')",
+	} {
 		if _, err := raw(t, dir).ExecContext(t.Context(), query); err == nil {
 			t.Errorf("the database accepted %s", query)
 		}

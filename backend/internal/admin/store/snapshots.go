@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 )
 
@@ -18,8 +17,6 @@ const (
 	// A snapshot has this name until it is complete.
 	partialSnapshot = "snapshot.tmp"
 )
-
-var snapshotPattern = regexp.MustCompile(`^foyer-\d{8}T\d{6}Z\.db$`)
 
 // RunSnapshots writes a consistent copy of the database into the data directory
 // every night and keeps the last 7. It returns when ctx ends.
@@ -84,21 +81,23 @@ func (s *Store) snapshot(ctx context.Context) (name string, err error) {
 	if err := os.Rename(partial, filepath.Join(s.cfg.Dir, name)); err != nil {
 		return "", err
 	}
-	return name, s.pruneSnapshots()
+	return name, s.pruneSnapshots(name)
 }
 
-func (s *Store) pruneSnapshots() error {
+// pruneSnapshots keeps the new snapshot and the latest of the others. Files from
+// a time when the clock was ahead can have later names than the new one.
+func (s *Store) pruneSnapshots(newest string) error {
 	files, err := os.ReadDir(s.cfg.Dir) // sorted by name
 	if err != nil {
 		return err
 	}
-	var names []string
+	var others []string
 	for _, file := range files {
-		if snapshotPattern.MatchString(file.Name()) {
-			names = append(names, file.Name())
+		if _, err := time.Parse(snapshotLayout, file.Name()); err == nil && file.Name() != newest {
+			others = append(others, file.Name())
 		}
 	}
-	for _, name := range names[:max(len(names)-snapshotsKept, 0)] {
+	for _, name := range others[:max(len(others)-(snapshotsKept-1), 0)] {
 		if err := os.Remove(filepath.Join(s.cfg.Dir, name)); err != nil {
 			return err
 		}

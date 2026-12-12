@@ -59,6 +59,13 @@ BEGIN
     SELECT RAISE (ABORT, 'audit_log is append-only');
 END;
 
+-- INSERT OR REPLACE deletes a row without running the trigger below.
+CREATE TRIGGER audit_log_no_replace BEFORE INSERT ON audit_log
+WHEN EXISTS (SELECT 1 FROM audit_log WHERE id = NEW.id)
+BEGIN
+    SELECT RAISE (ABORT, 'audit_log is append-only');
+END;
+
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log
 BEGIN
     SELECT RAISE (ABORT, 'audit_log is append-only');

@@ -14,7 +14,7 @@ import (
 func issue(t *testing.T, s *store.Store, member string) (store.Invite, string) {
 	t.Helper()
 	invite, token, err := s.IssueInvite(t.Context(), store.NewInvite{
-		MemberSub: "sub-" + member, MemberUsername: member, MediaPasswordStep: true, IssuedBy: "sub-admin",
+		MemberSub: "sub-" + member, MemberUsername: member, MediaPasswordStep: true, CreatedBy: "sub-admin",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func TestFailedIssueKeepsTheFirstInvite(t *testing.T) {
 	before := events(t, s)
 	exec(t, raw(t, dir), "CREATE TRIGGER fail BEFORE INSERT ON invites BEGIN SELECT RAISE (ABORT, 'no'); END")
 
-	_, _, err := s.IssueInvite(t.Context(), store.NewInvite{MemberSub: "sub-alice", MemberUsername: "alice", IssuedBy: "sub-admin"})
+	_, _, err := s.IssueInvite(t.Context(), store.NewInvite{MemberSub: "sub-alice", MemberUsername: "alice", CreatedBy: "sub-admin"})
 	if err == nil {
 		t.Fatal("issued")
 	}

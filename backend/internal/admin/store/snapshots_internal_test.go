@@ -3,7 +3,6 @@ package store
 import (
 	"testing"
 	"time"
-	_ "time/tzdata" // the test must not depend on the machine's zones
 )
 
 func TestNextSnapshotAcrossClockChanges(t *testing.T) {

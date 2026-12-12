@@ -27,6 +27,10 @@ type NewAdminSession struct {
 	AuthTime        time.Time
 }
 
+// sessionIsLive is true until a session reaches a limit. Its parameters are the
+// current time and idleSince.
+const sessionIsLive = "expires_at > ? AND last_seen_at > ?"
+
 func refreshTokenOf(idHash []byte) place {
 	return place{column: "admin_sessions.refresh_token", row: idHash}
 }
@@ -65,7 +69,7 @@ func (s *Store) UseAdminSession(ctx context.Context, token string) (AdminSession
 	var refreshToken []byte
 	err := s.db.QueryRowContext(ctx, `
 		UPDATE admin_sessions SET last_seen_at = ?
-		WHERE id_hash = ? AND expires_at > ? AND last_seen_at > ?
+		WHERE id_hash = ? AND `+sessionIsLive+`
 		RETURNING sub, username, refresh_token, id_token_issued_at, auth_time, created_at, last_seen_at, expires_at`,
 		at.Unix(), hash, at.Unix(), s.idleSince(at)).Scan(
 		&session.Sub, &session.Username, &refreshToken, optionalTime{&session.IDTokenIssuedAt}, optionalTime{&session.AuthTime},
@@ -92,7 +96,7 @@ func (s *Store) RefreshAdminSession(ctx context.Context, token, refreshToken str
 	at := now()
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE admin_sessions SET refresh_token = ?, id_token_issued_at = ?
-		WHERE id_hash = ? AND expires_at > ? AND last_seen_at > ?`,
+		WHERE id_hash = ? AND `+sessionIsLive,
 		s.cipher.encrypt(refreshToken, refreshTokenOf(hash)), idTokenIssuedAt.Unix(), hash, at.Unix(), s.idleSince(at))
 	if err != nil {
 		return err
@@ -124,7 +128,7 @@ func (s *Store) EndAdminSession(ctx context.Context, token string) error {
 // refresh tokens.
 func (s *Store) DeleteEndedAdminSessions(ctx context.Context) error {
 	at := now()
-	_, err := s.db.ExecContext(ctx, "DELETE FROM admin_sessions WHERE expires_at <= ? OR last_seen_at <= ?",
+	_, err := s.db.ExecContext(ctx, "DELETE FROM admin_sessions WHERE NOT ("+sessionIsLive+")",
 		at.Unix(), s.idleSince(at))
 	return err
 }

@@ -22,9 +22,9 @@ const (
 
 var (
 	// ErrInviteNotOpen means the Invite is revoked, finished or expired.
-	ErrInviteNotOpen = errors.New("invite isn't open")
+	ErrInviteNotOpen = errors.New("the Invite isn't open")
 	// ErrRateLimited means the Invite has had 5 login codes in the last hour.
-	ErrRateLimited = errors.New("too many login codes for this invite")
+	ErrRateLimited = errors.New("too many login codes for this Invite")
 )
 
 // InviteState is worked out from an Invite's times and never stored.
@@ -75,7 +75,7 @@ func (i Invite) State(at time.Time) InviteState {
 type NewInvite struct {
 	MemberSub, MemberUsername string
 	MediaPasswordStep         bool
-	IssuedBy                  string // the admin's sub
+	CreatedBy                 string // the admin's sub
 }
 
 // IssueInvite creates an Invite and revokes the Member's previous one as
@@ -90,7 +90,7 @@ func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, to
 			MemberUsername:    n.MemberUsername,
 			MediaPasswordStep: n.MediaPasswordStep,
 			CreatedAt:         at,
-			CreatedBy:         n.IssuedBy,
+			CreatedBy:         n.CreatedBy,
 			ExpiresAt:         at.Add(s.cfg.InviteLifetime).Truncate(time.Second),
 		}
 
@@ -105,7 +105,7 @@ func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, to
 			return fmt.Errorf("supersede the previous Invite: %w", err)
 		default:
 			entry := AuditEntry{
-				ActorKind: ActorAdmin, ActorSub: n.IssuedBy, Event: EventInviteRevoked,
+				ActorKind: ActorAdmin, ActorSub: n.CreatedBy, Event: EventInviteRevoked,
 				InviteID: previous, MemberSub: n.MemberSub, Details: map[string]string{"reason": RevokedBySuperseded},
 			}
 			if err := recordAudit(ctx, tx, at, entry); err != nil {
@@ -122,7 +122,7 @@ func (s *Store) IssueInvite(ctx context.Context, n NewInvite) (invite Invite, to
 			return fmt.Errorf("insert the Invite: %w", err)
 		}
 		return recordAudit(ctx, tx, at, AuditEntry{
-			ActorKind: ActorAdmin, ActorSub: n.IssuedBy, Event: EventInviteIssued,
+			ActorKind: ActorAdmin, ActorSub: n.CreatedBy, Event: EventInviteIssued,
 			InviteID: invite.ID, MemberSub: n.MemberSub,
 		})
 	})

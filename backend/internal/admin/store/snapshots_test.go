@@ -123,6 +123,30 @@ func TestOnlyTheLastSevenSnapshotsAreKept(t *testing.T) {
 	})
 }
 
+// TestNewSnapshotSurvivesFutureDatedOnes covers a clock that once ran ahead.
+func TestNewSnapshotSurvivesFutureDatedOnes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := open(t, config(dir))
+		var want []string
+		for day := 21; day <= 27; day++ {
+			name := snapshotName(day, 3, 0)
+			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, name)
+		}
+		sleepUntil(2, 12, 0)
+		startSnapshots(t, s, 3*time.Hour)
+		sleepUntil(3, 12, 0)
+		want = append([]string{snapshotName(3, 3, 0)}, want[1:]...)
+		if got := snapshots(t, dir); !slices.Equal(got, want) {
+			t.Errorf("kept %v\nwant %v", got, want)
+		}
+	})
+}
+
 // TestSnapshotsRecover covers a night that failed, and a file left over from a
 // snapshot that was cut off.
 func TestSnapshotsRecover(t *testing.T) {

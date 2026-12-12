@@ -1,8 +1,8 @@
 // Package store is Admin's database: Invites, login-code issues, Admin
 // sessions and the audit log, in one SQLite file. Only Admin may import it.
 //
-// Methods that change an Invite or an Admin session write the matching audit
-// entry in the same transaction. Times have a resolution of one second.
+// A method whose change has an audit event writes the entry in the same
+// transaction. Times have a resolution of one second.
 package store
 
 import (
