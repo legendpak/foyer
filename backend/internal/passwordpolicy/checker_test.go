@@ -28,9 +28,12 @@ func newChecker(fake *fakes.BreachedPasswords) (*passwordpolicy.Checker, *bytes.
 func TestCheckRejectsBreachedPassword(t *testing.T) {
 	t.Parallel()
 	fake := fakes.NewBreachedPasswords(t, map[string]int{strong: 1})
-	checker, _ := newChecker(fake)
+	checker, log := newChecker(fake)
 	if got := checker.Check(t.Context(), strong, contextWords); got != passwordpolicy.Breached {
 		t.Errorf("got %q, want %q", got, passwordpolicy.Breached)
+	}
+	if log.Len() > 0 {
+		t.Errorf("logged %s", log)
 	}
 }
 
@@ -80,7 +83,7 @@ func TestOnlyAHashPrefixIsSent(t *testing.T) {
 func TestPasswordRejectedLocallyIsNotLookedUp(t *testing.T) {
 	t.Parallel()
 	fake := fakes.NewBreachedPasswords(t, nil)
-	checker, _ := newChecker(fake)
+	checker, log := newChecker(fake)
 	for password, want := range map[string]passwordpolicy.Reason{
 		"password":          passwordpolicy.TooShort,
 		"password1234567":   passwordpolicy.Guessable,
@@ -92,6 +95,9 @@ func TestPasswordRejectedLocallyIsNotLookedUp(t *testing.T) {
 	}
 	if n := len(fake.Requests()); n > 0 {
 		t.Errorf("sent %d requests", n)
+	}
+	if log.Len() > 0 {
+		t.Errorf("logged %s", log)
 	}
 }
 
@@ -115,6 +121,12 @@ func TestCheckFailsOpen(t *testing.T) {
 		"redirect": func(fake *fakes.BreachedPasswords) {
 			fake.RespondWith(func(w http.ResponseWriter, req *http.Request) {
 				http.Redirect(w, req, "/elsewhere", http.StatusFound)
+			})
+		},
+		"malformed redirect that repeats the path": func(fake *fakes.BreachedPasswords) {
+			fake.RespondWith(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Location", "http://[bad"+req.URL.Path)
+				w.WriteHeader(http.StatusFound)
 			})
 		},
 		"no answer": func(fake *fakes.BreachedPasswords) {

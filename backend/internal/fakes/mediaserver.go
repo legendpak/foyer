@@ -11,7 +11,7 @@ import (
 // MediaServerAPIKey is the only API key that MediaServer accepts.
 const MediaServerAPIKey = "media-server-api-key"
 
-// MediaUser is a user of the fake media server.
+// MediaUser is an account on the fake media server.
 type MediaUser struct {
 	ID            string
 	Name          string
@@ -19,8 +19,8 @@ type MediaUser struct {
 	Password      string     // empty if signing in needs none
 }
 
-// MediaServer is a fake of the media server's admin API, with the behaviour of
-// Jellyfin 12.4 that Foyer relies on or must avoid.
+// MediaServer is a fake of the media server's admin API, with the
+// behaviour that Foyer relies on or must avoid.
 type MediaServer struct {
 	recorder
 	users []MediaUser // guarded by recorder.mu

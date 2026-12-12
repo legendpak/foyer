@@ -25,9 +25,9 @@ const (
 	// minScore is zxcvbn's "safely unguessable": about 10^8 guesses, for a
 	// sign-in that the media server throttles.
 	minScore = 3
-	// maxExtraDigits is how many digits, such as a year, may surround context
-	// words without making the password a different one.
-	maxExtraDigits = 4
+	// maxExtraDigits is how many digits next to context words don't make the
+	// password any harder to guess than minScore asks for, such as a full date.
+	maxExtraDigits = 8
 )
 
 // Reason says why a password was rejected. Its values are stable codes that may

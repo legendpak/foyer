@@ -1,5 +1,4 @@
-// Package mediaserver is Admin's client for the media server's admin API
-// (Jellyfin). It holds an admin credential, so the Portal must not import it.
+// Package mediaserver is Admin's client for the media server's admin API. It holds an admin credential, so the Portal must not import it.
 package mediaserver
 
 import (
@@ -19,7 +18,7 @@ import (
 
 const (
 	timeout = 10 * time.Second
-	// A user takes about 3 KB.
+	// Each account takes about 3 KB.
 	maxUsersAnswer = 16 << 20
 )
 
@@ -28,7 +27,7 @@ const (
 var ErrAccountNotFound = errors.New("no unique media account with exactly this name")
 
 // Client calls the media server with an API key. It is safe for concurrent use.
-// Its errors never hold the API key or a password.
+// It never puts the API key or a password in an error.
 type Client struct {
 	url    string
 	apiKey string

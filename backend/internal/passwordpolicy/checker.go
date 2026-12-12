@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +16,7 @@ import (
 
 const (
 	breachedTimeout = 2500 * time.Millisecond
-	// A padded answer has at most about 1,000 rows of 40 bytes.
+	// A padded answer takes about 100 KB.
 	maxBreachedAnswer = 1 << 20
 
 	// The API takes the first 5 hex digits of the hash and answers with the
@@ -66,22 +65,29 @@ func (c *Checker) Check(ctx context.Context, password string, contextWords []str
 	return Accepted
 }
 
-// isBreached never puts any part of the hash in its error, because the error is
-// logged.
-func (c *Checker) isBreached(ctx context.Context, password string) (bool, error) {
+// isBreached looks the password up. Its error never holds the hash prefix,
+// because the error is logged.
+func (c *Checker) isBreached(ctx context.Context, password string) (breached bool, err error) {
 	sum := sha1.Sum([]byte(password)) //nolint:gosec // As above.
 	hash := strings.ToUpper(hex.EncodeToString(sum[:]))
 	prefix, suffix := hash[:hashPrefixLength], hash[hashPrefixLength:]
 
+	// net/http quotes the URL in its errors, and sometimes what the server sent.
+	defer func() {
+		if err != nil {
+			err = errors.New(strings.ReplaceAll(err.Error(), prefix, "[hash prefix]"))
+		}
+	}()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.breachedPasswordsURL+"/range/"+prefix, nil)
 	if err != nil {
-		return false, withoutURL(err)
+		return false, err
 	}
 	// Hides from an observer how many rows the prefix has.
 	req.Header.Set("Add-Padding", "true")
 	res, err := c.client.Do(req)
 	if err != nil {
-		return false, withoutURL(err)
+		return false, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
@@ -107,12 +113,4 @@ func (c *Checker) isBreached(ctx context.Context, password string) (bool, error)
 		}
 	}
 	return false, nil
-}
-
-// withoutURL drops the URL that net/http puts in its errors.
-func withoutURL(err error) error {
-	if urlError, ok := errors.AsType[*url.Error](err); ok {
-		return urlError.Err
-	}
-	return err
 }
