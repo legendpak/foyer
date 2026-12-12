@@ -15,7 +15,7 @@ Deployment, hostnames, secrets, identity-provider users, groups and OIDC clients
 
 ## Design ownership
 
-The maintainer writes or approves every main interface: an API between apps, an HTTP API surface, or a Go interface at a seam. Agents draft a proposal; implementation that depends on an interface starts only after it is approved.
+The maintainer writes or approves every main interface: an API between apps, an HTTP API surface, or a Go interface at a seam. Agents draft a new interface in the pull request that implements it and call it out in the PR description. The maintainer approves it or gives feedback in that PR's review; it does not merge until approved.
 
 ## Vocabulary
 
