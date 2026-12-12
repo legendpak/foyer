@@ -16,11 +16,36 @@ import (
 // resolves.
 const Fallback = "200.html"
 
+// contentSecurityPolicy is half of the policy. The page's own meta tag holds the
+// other half, script-src, because only the frontend build knows the hash of
+// SvelteKit's inline boot script. The browser enforces both separately, so a
+// default-src here would block that script: every other fetch directive is
+// listed instead.
+var contentSecurityPolicy = strings.Join([]string{
+	"style-src 'self'",
+	// The style attribute of SvelteKit's route announcer, which is fixed in its
+	// source. The Playwright CSP check fails if a new version changes it.
+	"style-src-attr 'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='",
+	// UI SDK's stylesheet draws its icons as data: images.
+	"img-src 'self' data:",
+	"font-src 'self'",
+	"connect-src 'self'",
+	"media-src 'self'",
+	"manifest-src 'self'",
+	"worker-src 'self'",
+	"frame-src 'none'",
+	"object-src 'none'",
+	"base-uri 'none'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+}, "; ")
+
 // Handler serves the files in build, and the Fallback page for every path that
-// has no file. It returns an error if build holds no Fallback page, so a binary
-// compiled without its frontend fails at startup instead of serving nothing.
-// Methods other than GET and HEAD get a 405, so that a call to a route the app
-// doesn't have can't pass for a success.
+// has no file, all under the app's Content-Security-Policy. It returns an error
+// if build holds no Fallback page, so a binary compiled without its frontend
+// fails at startup instead of serving nothing. Methods other than GET and HEAD
+// get a 405, so that a call to a route the app doesn't have can't pass for a
+// success.
 func Handler(build fs.FS) (http.Handler, error) {
 	page, err := fs.ReadFile(build, Fallback)
 	if err != nil {
@@ -28,6 +53,7 @@ func Handler(build fs.FS) (http.Handler, error) {
 	}
 	files := http.FileServerFS(build)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
