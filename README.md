@@ -33,7 +33,7 @@ CONTAINER_ENGINE=podman scripts/check-image portal foyer-portal
 
 ## Images
 
-CI publishes `ghcr.io/legendpak/foyer-portal` and `ghcr.io/legendpak/foyer-admin` for amd64 and arm64. Every merge to `main` gets the tags `main` and `sha-<short>`. A signed `vX.Y.Z` git tag gets `X.Y.Z` and `latest`, with attestations that `gh attestation verify` checks:
+CI publishes `ghcr.io/legendpak/foyer-portal` and `ghcr.io/legendpak/foyer-admin` for amd64 and arm64. Every merge to `main` gets the tag `sha-<short>`, and the tag `main` follows the newest commit. A signed `vX.Y.Z` git tag gets `X.Y.Z` and `latest`, with attestations that `gh attestation verify` checks:
 
 ```sh
 gh attestation verify oci://ghcr.io/legendpak/foyer-portal:X.Y.Z --repo legendpak/foyer

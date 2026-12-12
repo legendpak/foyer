@@ -2,12 +2,14 @@
 package spa
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"time"
 )
 
 // Fallback is the page adapter-static writes for the routes the client router
@@ -20,7 +22,8 @@ const Fallback = "200.html"
 // Methods other than GET and HEAD get a 405, so that a call to a route the app
 // doesn't have can't pass for a success.
 func Handler(build fs.FS) (http.Handler, error) {
-	if _, err := fs.Stat(build, Fallback); err != nil {
+	page, err := fs.ReadFile(build, Fallback)
+	if err != nil {
 		return nil, fmt.Errorf("the SPA build is missing, build the frontend before the binary: %w", err)
 	}
 	files := http.FileServerFS(build)
@@ -48,7 +51,8 @@ func Handler(build fs.FS) (http.Handler, error) {
 			http.NotFound(w, r)
 		default:
 			w.Header().Set("Cache-Control", "no-cache")
-			http.ServeFileFS(w, r, build, Fallback)
+			// Not ServeFileFS, which redirects paths that end in /index.html.
+			http.ServeContent(w, r, Fallback, time.Time{}, bytes.NewReader(page))
 		}
 	}), nil
 }

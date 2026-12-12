@@ -34,6 +34,7 @@ func TestHandler(t *testing.T) {
 	}{
 		{"root", "/", http.StatusOK, "text/html", "no-cache", "<h1>app</h1>"},
 		{"client route", "/some/route", http.StatusOK, "text/html", "no-cache", "<h1>app</h1>"},
+		{"client route named index.html", "/some/index.html", http.StatusOK, "text/html", "no-cache", "<h1>app</h1>"},
 		{"directory", "/_app", http.StatusOK, "text/html", "no-cache", "<h1>app</h1>"},
 		{"file", "/robots.txt", http.StatusOK, "text/plain", "no-cache", "robots"},
 		{"hashed asset", "/_app/immutable/start.1.js", http.StatusOK, "text/javascript", immutable, "start()"},
