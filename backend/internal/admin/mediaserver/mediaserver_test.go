@@ -171,6 +171,12 @@ func TestSetPasswordFailure(t *testing.T) {
 		"refused, with the password in the answer": func(fake *fakes.MediaServer) {
 			fake.RespondWith(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, password, http.StatusForbidden) })
 		},
+		"malformed redirect that repeats the request": func(fake *fakes.MediaServer) {
+			fake.RespondWith(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Location", "http://[bad/"+req.Header.Get("Authorization")+password)
+				w.WriteHeader(http.StatusTemporaryRedirect)
+			})
+		},
 		// Such as a login page in front of the media server.
 		"unexpected success": func(fake *fakes.MediaServer) {
 			fake.RespondWith(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<!doctype html>")) })
@@ -195,7 +201,7 @@ func TestSetPasswordFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("no error")
 			}
-			for _, secret := range []string{password, strings.TrimSpace(password), fakes.MediaServerAPIKey} {
+			for _, secret := range []string{password, "battery", fakes.MediaServerAPIKey} {
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("the error holds a secret: %v", err)
 				}

@@ -33,7 +33,7 @@ type Checker struct {
 }
 
 // NewChecker returns a Checker that looks passwords up at breachedPasswordsURL,
-// the base URL of a Pwned Passwords range API without a trailing slash.
+// the base URL of a breached-password range API without a trailing slash.
 func NewChecker(breachedPasswordsURL string, logger *slog.Logger) *Checker {
 	return &Checker{
 		breachedPasswordsURL: breachedPasswordsURL,

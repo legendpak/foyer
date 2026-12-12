@@ -19,7 +19,7 @@ import (
 const (
 	timeout = 10 * time.Second
 	// Each account takes about 3 KB.
-	maxUsersAnswer = 16 << 20
+	maxAnswer = 16 << 20
 )
 
 // ErrAccountNotFound means that the media server has no account that certainly
@@ -31,21 +31,12 @@ var ErrAccountNotFound = errors.New("no unique media account with exactly this n
 type Client struct {
 	url    string
 	apiKey string
-	client *http.Client
 }
 
 // NewClient returns a Client for the media server at url, a base URL without a
 // trailing slash.
 func NewClient(url, apiKey string) *Client {
-	return &Client{
-		url:    url,
-		apiKey: apiKey,
-		client: &http.Client{
-			Timeout: timeout,
-			// A 307 or 308 would send the password on to another address.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}
+	return &Client{url: url, apiKey: apiKey}
 }
 
 // Account is a Member's account on the media server. Only FindAccount makes a
@@ -67,13 +58,9 @@ func (c *Client) FindAccount(ctx context.Context, username string) (Account, err
 	if username == "" {
 		return Account{}, ErrAccountNotFound
 	}
-	res, err := c.do(ctx, http.MethodGet, "/Users", nil)
+	answer, err := c.call(ctx, http.MethodGet, "/Users", nil, http.StatusOK)
 	if err != nil {
 		return Account{}, fmt.Errorf("list media accounts: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return Account{}, errors.New("list media accounts: unexpected status " + strconv.Itoa(res.StatusCode))
 	}
 	var users []struct {
 		ID   string `json:"Id"`
@@ -81,7 +68,7 @@ func (c *Client) FindAccount(ctx context.Context, username string) (Account, err
 		// The media server leaves it out for a user who never signed in.
 		LastLoginDate *time.Time `json:"LastLoginDate"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxUsersAnswer)).Decode(&users); err != nil {
+	if err := json.Unmarshal(answer, &users); err != nil {
 		return Account{}, fmt.Errorf("list media accounts: %w", err)
 	}
 
@@ -122,18 +109,18 @@ func (c *Client) SetPassword(ctx context.Context, account Account, password stri
 		return fmt.Errorf("set media password: %w", err)
 	}
 	query := url.Values{"userId": {account.id}}
-	res, err := c.do(ctx, http.MethodPost, "/Users/Password?"+query.Encode(), body)
+	_, err = c.call(ctx, http.MethodPost, "/Users/Password?"+query.Encode(), body, http.StatusNoContent)
 	if err != nil {
 		return fmt.Errorf("set media password: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusNoContent {
-		return errors.New("set media password: unexpected status " + strconv.Itoa(res.StatusCode))
 	}
 	return nil
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+// call sends one request and returns the body of the answer, which must have
+// wantStatus.
+func (c *Client) call(ctx context.Context, method, path string, body []byte, wantStatus int) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -142,5 +129,23 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte) (*htt
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return c.client.Do(req)
+	// Not an http.Client: it follows redirects, and a 307 would send the password
+	// on to another address. Its errors also quote the Location header, in which a
+	// server could repeat the request.
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != wantStatus {
+		return nil, errors.New("unexpected status " + strconv.Itoa(res.StatusCode))
+	}
+	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(answer) > maxAnswer {
+		return nil, errors.New("the answer is too long")
+	}
+	return answer, nil
 }

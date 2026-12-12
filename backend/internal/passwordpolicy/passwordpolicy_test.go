@@ -7,7 +7,7 @@ import (
 	"github.com/legendpak/foyer/backend/internal/passwordpolicy"
 )
 
-var contextWords = []string{"alice.smith", "Alice Smith", "Media Server", "Studio 7", "bob42", "+15550100123456"}
+var contextWords = []string{"alice.smith", "Alice Smith", "Media Server", "Studio 7", "bob42", "Александр", "+15550100123456"}
 
 func TestCheckLocal(t *testing.T) {
 	t.Parallel()
@@ -40,6 +40,7 @@ func TestCheckLocal(t *testing.T) {
 		"context words in a passphrase": {
 			"alice waters seven purple cactuses", passwordpolicy.Accepted,
 		},
+		"context word and 9 digits":    {"alicesmith839201748", passwordpolicy.Accepted},
 		"context word and many digits": {"Alice839201748392", passwordpolicy.Accepted},
 
 		"common password": {"password1234567", passwordpolicy.Guessable},
@@ -48,11 +49,19 @@ func TestCheckLocal(t *testing.T) {
 		"score 2":         {"charliedragon77", passwordpolicy.Guessable},
 		"score 3":         {"purple elephant", passwordpolicy.Accepted},
 		// Scores 3 unless the scorer knows the context words.
-		"common word and context words": {"alicesmithpassword", passwordpolicy.Guessable},
-		"passphrase":                    {"correct horse battery staple", passwordpolicy.Accepted},
-		"no composition":                {"gravelotterpianodusk", passwordpolicy.Accepted},
-		"not Latin":                     {"зелёный чайник поёт ночью", passwordpolicy.Accepted},
-		"emoji and letters":             {"🦊 jumps 🌊 quietly past 🏔️", passwordpolicy.Accepted},
+		"common word and context words":            {"alicesmithpassword", passwordpolicy.Guessable},
+		"one character, Cyrillic":                  {strings.Repeat("а", 15), passwordpolicy.Guessable},
+		"one character, emoji":                     {strings.Repeat("🦊", 15), passwordpolicy.Guessable},
+		"two characters, Cyrillic":                 {strings.Repeat("аб", 8), passwordpolicy.Guessable},
+		"repeated word, Cyrillic":                  {"парольпарольпароль", passwordpolicy.Guessable},
+		"alphabet, Cyrillic":                       {"абвгдежзийклмнопрст", passwordpolicy.Guessable},
+		"common word and a context word, Cyrillic": {"passwordАЛЕКСАНДР", passwordpolicy.Guessable},
+		"passphrase":                               {"correct horse battery staple", passwordpolicy.Accepted},
+		"no composition":                           {"gravelotterpianodusk", passwordpolicy.Accepted},
+		"not Latin":                                {"зелёный чайник поёт ночью", passwordpolicy.Accepted},
+		"accents":                                  {"schöne grüße über den fluß", passwordpolicy.Accepted},
+		"Chinese":                                  {"春眠不觉晓处处闻啼鸟夜来风雨声", passwordpolicy.Accepted},
+		"emoji and letters":                        {"🦊 jumps 🌊 quietly past 🏔️", passwordpolicy.Accepted},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

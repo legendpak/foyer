@@ -75,10 +75,36 @@ func CheckLocal(password string, contextWords []string) Reason {
 	if isContextWords(normalized, words) {
 		return ContextWord
 	}
-	if zxcvbn.PasswordStrength(normalized, words).Score < minScore {
+	if score(normalized, words) < minScore {
 		return Guessable
 	}
 	return Accepted
+}
+
+// standIns are control characters, which no password holds by the time it is
+// scored. The whitespace ones are left out, because zxcvbn treats them
+// differently.
+const standIns = "\x00\x01\x02\x03\x04\x05\x06\x07\x08" +
+	"\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"
+
+// score returns the zxcvbn score, from 0 to 4. The library takes every byte for
+// a character, so it misses repeats and context words that aren't ASCII. Each
+// such character is therefore replaced by one byte. Two characters may share
+// a stand-in, which can only make a password look simpler than it is.
+func score(password string, words []string) int {
+	replace := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r < utf8.RuneSelf {
+				return r
+			}
+			return rune(standIns[unicode.ToLower(r)%rune(len(standIns))])
+		}, s)
+	}
+	replaced := make([]string, len(words))
+	for i, word := range words {
+		replaced[i] = replace(word)
+	}
+	return zxcvbn.PasswordStrength(replace(password), replaced).Score
 }
 
 // expandContextWords returns each entry without its punctuation, and the words
