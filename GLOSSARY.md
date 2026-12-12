@@ -17,8 +17,12 @@ An identity-provider group that grants a **Member** access to one or more servic
 _Avoid_: Access profile, role
 
 **Trust tier**:
-An identity-provider group that decides which agent actions a **Member** may trigger. Independent of **Service groups**.
+A level, ordered from lowest to highest, that decides which agent actions a **Member** may trigger. A Member holds a tier through an identity-provider group that the **Service catalog** maps to it. Independent of **Service groups**.
 _Avoid_: Role, permission level
+
+**Service catalog**:
+The deployer's list of the services Foyer shows, which **Service groups** see each one, and which groups grant which **Trust tiers**.
+_Avoid_: App list, service config
 
 ## Onboarding
 
