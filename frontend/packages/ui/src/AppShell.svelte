@@ -27,7 +27,9 @@
 	<a href="/" class="rounded-lg text-foreground no-underline"><Brand {name} /></a>
 	<div class="ml-auto flex items-center gap-1">{@render actions?.()}</div>
 </header>
-<main class="px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6">
+<main
+	class="pt-6 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]"
+>
 	{@render children()}
 </main>
 <Toaster />

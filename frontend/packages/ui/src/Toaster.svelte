@@ -18,11 +18,11 @@
 				<ToastDescription />
 			</div>
 			{#if item.cancel}
-				{const label = item.cancel.label}
+				{const label = $derived(item.cancel.label)}
 				<!-- web.css draws a cross on this part, which the label replaces. -->
 				<ToastClose
 					action={item.cancel.onCancel}
-					class="h-7 w-auto px-2.5 text-base before:content-none after:content-none"
+					class="h-7 w-auto px-2.5 text-base before:content-none"
 				>
 					{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
 				</ToastClose>

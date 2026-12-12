@@ -25,8 +25,12 @@ test('shows no button for a toast without an action', async () => {
 
 test('shows the cancel button of a toast that has one, and it closes the toast', async () => {
 	render(Toaster);
-	toast('Cancel the request?', { cancel: { label: 'Keep it' } });
+	let kept = false;
+	const id = toast('Cancel the request?', { cancel: { label: 'Wait' } });
+	await screen.findByRole('button', { name: 'Wait' });
+	toast.update(id, { cancel: { label: 'Keep it', onCancel: () => (kept = true) } });
 
 	(await screen.findByRole('button', { name: 'Keep it' })).click();
+	expect(kept).toBe(true);
 	await waitFor(() => expect(screen.queryByText('Cancel the request?')).toBeNull());
 });

@@ -52,6 +52,12 @@ test('the shell and every kind of popup break no CSP rule', async ({ page }) => 
 	expect(problems).toEqual([]);
 });
 
+test('the page rules scripts and nothing else', async ({ page }) => {
+	await page.goto('/');
+	const meta = page.locator('meta[http-equiv=content-security-policy]');
+	await expect(meta).toHaveAttribute('content', /^script-src 'self' 'sha256-[^' ]+'$/);
+});
+
 // Without this, a check that never hears violations would pass.
 test('the check hears a violation', async ({ page }) => {
 	const problems = await watch(page);

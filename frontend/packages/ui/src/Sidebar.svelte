@@ -24,7 +24,7 @@
 	</DrawerTrigger>
 	<DrawerBackdrop />
 	<DrawerContent
-		class="overflow-y-auto border-y-0 border-l-0 p-4 pt-[max(0.5rem,env(safe-area-inset-top))]"
+		class="overflow-y-auto border-y-0 border-l-0 p-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]"
 	>
 		<div class="flex items-center justify-between">
 			<DrawerTitle><Brand {name} /></DrawerTitle>

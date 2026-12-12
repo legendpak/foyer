@@ -2,6 +2,7 @@ package spa_test
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,8 +125,11 @@ func TestHandlerSendsContentSecurityPolicy(t *testing.T) {
 				name, sources, _ := strings.Cut(strings.TrimSpace(directive), " ")
 				policy[name] = sources
 			}
-			for name, want := range map[string]string{
+			// The whole policy, so that neither a looser directive nor one that blocks the
+			// page's boot script (default-src or script-src) can slip in.
+			want := map[string]string{
 				"style-src":       "'self'",
+				"style-src-attr":  "'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='",
 				"img-src":         "'self' data:",
 				"font-src":        "'self'",
 				"connect-src":     "'self'",
@@ -137,16 +141,9 @@ func TestHandlerSendsContentSecurityPolicy(t *testing.T) {
 				"base-uri":        "'none'",
 				"form-action":     "'self'",
 				"frame-ancestors": "'none'",
-			} {
-				if got := policy[name]; got != want {
-					t.Errorf("%s = %q, want %q", name, got, want)
-				}
 			}
-			// The page's meta tag alone rules scripts. Any of these here would block its boot script.
-			for _, name := range []string{"default-src", "script-src", "script-src-elem", "script-src-attr"} {
-				if sources, ok := policy[name]; ok {
-					t.Errorf("the header sets %s %s", name, sources)
-				}
+			if !maps.Equal(policy, want) {
+				t.Errorf("policy = %v, want %v", policy, want)
 			}
 		})
 	}
