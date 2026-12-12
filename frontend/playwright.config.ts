@@ -4,7 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
 const portal = '127.0.0.1:18080';
 const admin = '127.0.0.1:18081';
 
-// The tests run against the Go binaries in ../bin, with the SPAs embedded.
+// The tests run against the Go binaries in ../bin, with the SPAs embedded and
+// the example configuration.
 export default defineConfig({
 	testDir: 'e2e',
 	forbidOnly: !!process.env.CI,
@@ -16,14 +17,12 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: '../bin/portal',
-			env: { FOYER_LISTEN: portal },
+			command: `../scripts/run-example portal FOYER_LISTEN=${portal}`,
 			url: `http://${portal}/healthz`,
 			reuseExistingServer: false,
 		},
 		{
-			command: '../bin/admin',
-			env: { FOYER_UI_LISTEN: admin },
+			command: `../scripts/run-example admin FOYER_UI_LISTEN=${admin}`,
 			url: `http://${admin}/healthz`,
 			reuseExistingServer: false,
 		},

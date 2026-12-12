@@ -26,19 +26,29 @@ const (
 	shutdownTimeout   = 10 * time.Second
 )
 
-// Main is the command line both apps share. With no arguments it serves
-// handler on listen until SIGINT or SIGTERM. "healthcheck" checks the server
-// already running on listen. It returns the process exit code.
-func Main(args []string, listen string, handler http.Handler) int {
+// App is what Main runs.
+type App struct {
+	// Listen returns the address the app listens on. It reads nothing else, so
+	// healthcheck works without the app's secret files.
+	Listen func() (string, error)
+	// Start reads the whole configuration and returns the address to listen on
+	// and the handler to serve there.
+	Start func() (listen string, handler http.Handler, err error)
+}
+
+// Main is the command line both apps share. With no arguments it starts app and
+// serves until SIGINT or SIGTERM. "healthcheck" checks the server already
+// running on app's address. It returns the process exit code.
+func Main(args []string, app App) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var err error
 	switch {
 	case len(args) == 0:
-		err = serve(ctx, listen, handler)
+		err = start(ctx, app)
 	case len(args) == 1 && args[0] == "healthcheck":
-		err = Healthcheck(ctx, listen)
+		err = healthcheck(ctx, app)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown arguments %q; run with none to serve, or with \"healthcheck\"\n", args)
 		return 2
@@ -50,13 +60,25 @@ func Main(args []string, listen string, handler http.Handler) int {
 	return 0
 }
 
-func serve(ctx context.Context, listen string, handler http.Handler) error {
+func start(ctx context.Context, app App) error {
+	listen, handler, err := app.Start()
+	if err != nil {
+		return fmt.Errorf("refusing to start:\n%w", err)
+	}
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", listen)
 	if err != nil {
 		return err
 	}
 	slog.Info("listening", "address", listener.Addr().String())
 	return Serve(ctx, listener, handler)
+}
+
+func healthcheck(ctx context.Context, app App) error {
+	listen, err := app.Listen()
+	if err != nil {
+		return err
+	}
+	return Healthcheck(ctx, listen)
 }
 
 // Serve answers /healthz and passes every other request to handler. When ctx

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds both SPAs, copies each into its Go command for go:embed, and builds the
-# apps into bin/. Run it with `mise run build`.
+# apps into bin/, next to an example configuration to run them with. Run it with
+# `mise run build`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,6 +11,6 @@ for app in portal admin; do
 	find "$dist" -mindepth 1 ! -name .gitkeep -delete
 	cp -R "frontend/$app/build/." "$dist/"
 done
-mkdir -p bin
+scripts/example-config bin/example
 cd backend
 CGO_ENABLED=0 go build -trimpath -o ../bin/ ./cmd/portal ./cmd/admin

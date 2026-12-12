@@ -2,12 +2,12 @@
 package main
 
 import (
-	"cmp"
 	"embed"
 	"io/fs"
-	"log/slog"
+	"net/http"
 	"os"
 
+	"github.com/legendpak/foyer/backend/internal/config"
 	"github.com/legendpak/foyer/backend/internal/server"
 	"github.com/legendpak/foyer/backend/internal/spa"
 )
@@ -19,15 +19,23 @@ import (
 var dist embed.FS
 
 func main() {
-	build, err := fs.Sub(dist, "dist")
+	os.Exit(server.Main(os.Args[1:], server.App{
+		Listen: func() (string, error) { return config.AdminUIListen(os.Environ()) },
+		Start:  func() (string, http.Handler, error) { return start(os.Environ(), dist) },
+	}))
+}
+
+// start reads the configuration and builds the handler for the SPA in
+// files' dist directory.
+func start(environ []string, files fs.FS) (listen string, handler http.Handler, err error) {
+	cfg, err := config.LoadAdmin(environ)
 	if err != nil {
-		slog.Error(err.Error())
-		os.Exit(1)
+		return "", nil, err
 	}
-	handler, err := spa.Handler(build)
+	build, err := fs.Sub(files, "dist")
 	if err != nil {
-		slog.Error(err.Error())
-		os.Exit(1)
+		return "", nil, err
 	}
-	os.Exit(server.Main(os.Args[1:], cmp.Or(os.Getenv("FOYER_UI_LISTEN"), ":8081"), handler))
+	handler, err = spa.Handler(build)
+	return cfg.UIListen, handler, err
 }
