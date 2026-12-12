@@ -132,7 +132,6 @@ func TestAdminExample(t *testing.T) {
 		"FOYER_MEDIA_API_KEY_FILE", "FOYER_STATUS_URL", "FOYER_STATUS_HEADERS_FILE", "FOYER_SMTP_URL",
 		"FOYER_SMTP_USERNAME", "FOYER_SMTP_FROM", "FOYER_SMTP_PASSWORD_FILE", "FOYER_BREACHED_PASSWORDS_URL",
 		"FOYER_INVITE_LIFETIME", "FOYER_SESSION_IDLE", "FOYER_SESSION_MAX",
-		// Added to the contract by the configuration ticket.
 		"FOYER_MEDIA_PUBLIC_URL", "FOYER_REQUESTS_URL", "FOYER_REQUESTS_API_KEY_FILE",
 	}
 	checkCoverage(t, env, contract)
@@ -219,7 +218,9 @@ func TestAcceptedForms(t *testing.T) {
 		{"FOYER_INTERNAL_LISTEN", "tcp:192.0.2.1:8082", func(a config.Admin) any { return a.InternalListen }, config.Endpoint{Network: "tcp", Address: "192.0.2.1:8082"}},
 		{"FOYER_PROXY_ADDRESSES", "198.51.100.7, 2001:db8::1", func(a config.Admin) any { return fmt.Sprint(a.ProxyAddresses) }, "[198.51.100.7/32 2001:db8::1/128]"},
 		{"FOYER_MEDIA_URL", "https://media.example.test/base/", func(a config.Admin) any { return a.Media.URL }, "https://media.example.test/base"},
-		{"FOYER_SMTP_URL", "smtps://smtp.example.test", func(a config.Admin) any { return *a.SMTP }, nil},
+		{"FOYER_SMTP_URL", "smtps://smtp.example.test", func(a config.Admin) any { return a.SMTP.Address }, "smtp.example.test:465"},
+		{"FOYER_SMTP_URL", "smtps://smtp.example.test:2465", func(a config.Admin) any { return a.SMTP.ImplicitTLS }, true},
+		{"FOYER_SMTP_URL", "smtp://smtp.example.test", func(a config.Admin) any { return a.SMTP.Address }, "smtp.example.test:587"},
 		{"FOYER_SMTP_FROM", "Foyer <foyer@example.test>", func(a config.Admin) any { return a.SMTP.From.Name }, "Foyer"},
 		{"FOYER_SESSION_IDLE", "90m", func(a config.Admin) any { return a.SessionIdle }, 90 * time.Minute},
 		{"FOYER_OIDC_ISSUER", "http://127.0.0.1:9000", func(a config.Admin) any { return a.OIDC.Issuer }, "http://127.0.0.1:9000"},
@@ -232,11 +233,6 @@ func TestAcceptedForms(t *testing.T) {
 			cfg, err := config.LoadAdmin(configtest.Environ(env))
 			if err != nil {
 				t.Fatal(err)
-			}
-			if tt.want == nil { // smtps
-				equal(t, "SMTP.Address", cfg.SMTP.Address, "smtp.example.test:465")
-				equal(t, "SMTP.ImplicitTLS", cfg.SMTP.ImplicitTLS, true)
-				return
 			}
 			equal(t, tt.name, tt.got(cfg), tt.want)
 		})
@@ -282,7 +278,7 @@ func (r refusal) check(t *testing.T, env map[string]string, load func([]string) 
 	if !strings.Contains(err.Error(), r.variable+":") {
 		t.Errorf("error = %q, want it to name %s", err, r.variable)
 	}
-	if strings.Contains(err.Error(), secret) {
+	if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("error = %q prints a secret", err)
 	}
 }
@@ -303,6 +299,9 @@ func TestPortalRefuses(t *testing.T) {
 		{name: "relative socket path", variable: "FOYER_ADMIN_URL", value: "unix:admin.sock"},
 		{name: "several tokens", variable: "FOYER_ADMIN_TOKEN_FILE", file: secret + "\n" + secret + "x\n"},
 		{name: "catalog not there", variable: "FOYER_CATALOG_FILE", value: "/no/such/catalog.yaml"},
+		{name: "secret passed as the catalog path", variable: "FOYER_CATALOG_FILE", value: "/no/such/" + secret},
+		{name: "secret file passed as the catalog", variable: "FOYER_CATALOG_FILE", file: "hunter2\n"},
+		{name: "header file passed as the catalog", variable: "FOYER_CATALOG_FILE", file: "X-Client-Secret: " + secret + "\n"},
 		{name: "invalid catalog", variable: "FOYER_CATALOG_FILE", file: "services: [{id: media}]"},
 	}
 	for _, name := range []string{
@@ -332,6 +331,7 @@ func TestAdminRefuses(t *testing.T) {
 		{name: "http Portal origin", variable: "FOYER_PORTAL_ORIGIN", value: "http://portal.example.test"},
 		{name: "origin without a scheme", variable: "FOYER_ORIGIN", value: "admin.example.test"},
 		{name: "origin without a host", variable: "FOYER_ORIGIN", value: "https://:443"},
+		{name: "origin with a padded port", variable: "FOYER_ORIGIN", value: "https://admin.example.test:0443"},
 		{name: "origin with a path", variable: "FOYER_ORIGIN", value: "https://example.test/admin"},
 		{name: "origin with a query", variable: "FOYER_ORIGIN", value: "https://admin.example.test?a=b"},
 		{name: "origin with credentials", variable: "FOYER_ORIGIN", value: "https://foyer:" + secret + "@admin.example.test"},

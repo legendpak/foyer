@@ -2,7 +2,7 @@
 
 This is what Foyer needs from whoever deploys it: listeners, configuration, secret files, the Service catalog and the identity provider's side. [GLOSSARY.md](../GLOSSARY.md) explains the terms. [examples/](../examples) holds a complete example for both apps.
 
-Both apps check their configuration at startup and refuse to start if anything is wrong. The error lists every problem with the variable or catalog entry it is in, and never shows a variable's value. The checks are local: the apps start while the identity provider, media server and other systems are down.
+Both apps check their configuration at startup and refuse to start if anything is wrong. The error names the variable or catalog entry of each problem, and never shows a variable's value. The checks are local: the apps start while the identity provider, media server and other systems are down.
 
 ## Listeners
 
@@ -13,7 +13,7 @@ Both apps check their configuration at startup and refuse to start if anything i
 | Admin internal API | `FOYER_INTERNAL_LISTEN` | `unix:/run/foyer/admin.sock` | the Portal only |
 
 - Give Admin its own host name. It can't share the Portal's origin.
-- Mount the socket's directory into the Admin and Portal containers and nowhere else. If you use `tcp:host:port` instead, make sure only the Portal can reach it.
+- Mount the socket's directory into the Admin and Portal containers and nowhere else. Admin creates the socket with mode `0660`, so run both containers with the same UID or a shared group. The directory must not be accessible to everyone: use `0770` or tighter. If you use `tcp:host:port` instead, make sure only the Portal can reach it.
 - `/healthz` on the Portal and Admin UI listeners answers `ok`. Each image's `healthcheck` subcommand calls it, and needs only the listen variable.
 - The images run as any non-root user on a read-only root filesystem. Admin writes to `FOYER_DATA_DIR` and the socket's directory.
 
@@ -95,9 +95,9 @@ One YAML file, with its icons next to it, mounted into both apps at any path. Th
 
 | Field | Required | Value |
 |---|---|---|
-| `serviceGroups` | yes | map of the identity-provider groups that give access to services. Each value is `{}` |
+| `serviceGroups` | yes | map of the identity-provider groups that give access to services, at least one. Each value is `{}` |
 | `trustTiers` | no | list of `tier` (a name) and `group` (the identity-provider group that grants it), lowest first |
-| `services` | yes | list of services, in the order Members see them |
+| `services` | yes | list of services, at least one, in the order Members see them |
 | `services[].id` | yes | lowercase letters, digits and single hyphens. Keep it stable |
 | `services[].name` | yes | |
 | `services[].description` | no | |

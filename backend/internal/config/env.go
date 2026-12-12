@@ -10,7 +10,8 @@ import (
 )
 
 // env reads variables and collects what is wrong with them. Problems never
-// include a variable's value, because someone may have put a secret there.
+// include a variable's value, because someone may have put a secret there. Those
+// of the catalog do name its entries.
 type env struct {
 	values   map[string]string // the FOYER_* variables
 	known    map[string]bool   // the names the app has asked for
@@ -91,6 +92,11 @@ func parsed[T any](e *env, name, value string, parse func(string) (T, error)) T 
 	if err == nil {
 		return result
 	}
+	// Without the path, which is the secret itself if someone set the variable
+	// to that.
+	if pathError, ok := errors.AsType[*fs.PathError](err); ok {
+		err = errors.New("can't read the file: " + pathError.Err.Error())
+	}
 	problems := []error{err}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok { //nolint:errorlint // Only a joined error itself is split.
 		problems = joined.Unwrap()
@@ -108,12 +114,7 @@ func fromFile[T any](parse func(string) (T, error)) func(string) (T, error) {
 		content, err := os.ReadFile(path) //nolint:gosec // The deployer chooses the path.
 		if err != nil {
 			var zero T
-			// Without the path, which is the secret itself if someone set the
-			// variable to that.
-			if pathError, ok := errors.AsType[*fs.PathError](err); ok {
-				err = pathError.Err
-			}
-			return zero, errors.New("can't read the file: " + err.Error())
+			return zero, err
 		}
 		return parse(string(content))
 	}

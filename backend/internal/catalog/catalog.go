@@ -51,19 +51,29 @@ type trustTier struct {
 	Group string `yaml:"group"`
 }
 
-// Load reads the catalog file at path and the icon files next to it. Its error
-// lists every problem found and names the entry each one is in.
+// Load reads the catalog file at path and the icon files next to it. A YAML
+// problem, such as an unknown field, is reported with its line. Otherwise the
+// error lists every invalid entry. If the catalog file can't be read, the error
+// is an *fs.PathError.
 func Load(path string) (*Catalog, error) {
 	content, err := os.ReadFile(path) //nolint:gosec // The deployer chooses the path.
 	if err != nil {
 		return nil, err
 	}
+	// Checked first, because the YAML error would quote a plain text file, such
+	// as a secret file that path names by mistake.
+	var root yaml.Node
+	if err := yaml.Unmarshal(content, &root); err != nil {
+		return nil, err
+	}
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("the file doesn't hold a YAML mapping")
+	}
+
 	var f file
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&f); errors.Is(err, io.EOF) {
-		return nil, errors.New("the file is empty")
-	} else if err != nil {
+	if err := decoder.Decode(&f); err != nil {
 		return nil, err
 	}
 	if err := decoder.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {

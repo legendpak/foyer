@@ -2,16 +2,19 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"image/png"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -45,6 +48,12 @@ var slug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // build validates the file and reads the icons, whose paths are relative to dir.
 func (f file) build(dir string) (*Catalog, error) {
 	var p problems
+	if len(f.ServiceGroups) == 0 {
+		p.add("serviceGroups", "must declare at least one Service group")
+	}
+	if len(f.Services) == 0 {
+		p.add("services", "must list at least one service")
+	}
 	for group := range f.ServiceGroups {
 		if blank(group) {
 			p.add("serviceGroups", "a group name is empty")
@@ -145,15 +154,19 @@ func blank(s string) bool {
 
 func isHTTPS(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return false
+	}
+	_, err = strconv.ParseUint(cmp.Or(u.Port(), "443"), 10, 16)
+	return err == nil
 }
 
-// isDocsPath reports whether raw is a path below /docs/ that a browser can't
-// resolve to anything else.
+// isDocsPath reports whether raw is /docs/ or a path below it, and a browser
+// can't resolve it to anything else.
 func isDocsPath(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "" && u.Host == "" && u.User == nil &&
-		strings.HasPrefix(u.Path, "/docs/") && path.Clean(u.Path) == u.Path &&
+		strings.HasPrefix(u.Path, "/docs/") && path.Clean(u.Path) == strings.TrimSuffix(u.Path, "/") &&
 		!strings.Contains(u.Path, `\`)
 }
 
@@ -175,6 +188,9 @@ func readIcon(dir, name string) (Icon, error) {
 		return Icon{}, fmt.Errorf("%q must be an .svg or .png file", name)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // The deployer chooses the path.
+	if pathError, ok := errors.AsType[*fs.PathError](err); ok {
+		return Icon{}, fmt.Errorf("can't read %q: %w", name, pathError.Err)
+	}
 	if err != nil {
 		return Icon{}, err
 	}
@@ -191,22 +207,27 @@ func checkPNG(data []byte) error {
 	return nil
 }
 
-// checkSVG checks that data is well-formed XML with an svg root element.
+// checkSVG checks that data starts an SVG document. The rest is left to the
+// browser, because drawing tools write XML that Go's decoder doesn't accept.
 func checkSVG(data []byte) error {
-	decoder := xml.NewDecoder(bytes.NewReader(data))
-	root := ""
+	decoder := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	decoder.Strict = false
+	decoder.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) { return input, nil }
 	for {
 		token, err := decoder.Token()
-		if errors.Is(err, io.EOF) && root != "" {
-			return nil
-		}
 		if err != nil {
 			return fmt.Errorf("not an SVG image: %w", err)
 		}
-		if start, ok := token.(xml.StartElement); ok && root == "" {
-			if root = start.Name.Local; root != "svg" {
-				return fmt.Errorf("not an SVG image: its root element is %q", root)
+		switch t := token.(type) {
+		case xml.CharData:
+			if len(bytes.TrimSpace(t)) > 0 {
+				return errors.New("not an SVG image: it starts with text")
 			}
+		case xml.StartElement:
+			if t.Name.Local != "svg" || t.Name.Space == "" {
+				return errors.New("not an SVG image: its root isn't an svg element with an xmlns")
+			}
+			return nil
 		}
 	}
 }

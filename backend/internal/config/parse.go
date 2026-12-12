@@ -46,8 +46,8 @@ func parseURL(value string, schemes ...string) (*url.URL, error) {
 }
 
 func validPort(port string) bool {
-	n, err := strconv.ParseUint(port, 10, 16)
-	return err == nil && n != 0
+	_, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && port[0] != '0'
 }
 
 var asciiHost = regexp.MustCompile(`^[a-z0-9._:-]+$`)
@@ -293,7 +293,7 @@ func parseKeys(content string) ([]Key, error) {
 	return keys, nil
 }
 
-// minToken is the shortest token accepted, in characters.
+// minToken is the shortest token accepted, in bytes.
 const minToken = 32
 
 func parseTokens(content string) ([]Secret[string], error) {

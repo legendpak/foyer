@@ -13,7 +13,16 @@ import (
 	"github.com/legendpak/foyer/backend/internal/catalog"
 )
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+const (
+	svg = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+	// Drawing tools write files like this one.
+	exportedSVG = "\ufeff" + `<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+]>
+<!-- exported -->
+<svg xmlns="&ns_svg;"><text>&copy;</text></svg>`
+)
 
 // valid is the smallest catalog that uses every field. Tests replace parts of it.
 const valid = `serviceGroups:
@@ -54,7 +63,10 @@ func write(t *testing.T, yaml string) string {
 		"icons/media.svg":  svg,
 		"icons/photos.png": pixel.String(),
 		"icons/page.svg":   "<html/>",
-		"icons/cut.svg":    "<svg><path>",
+		"icons/tool.svg":   exportedSVG,
+		"icons/cut.svg":    `<svg xmlns="http://www.w3.org/2000/svg" wid`,
+		"icons/text.svg":   "text" + svg,
+		"icons/bare.svg":   "<svg/>",
 		"icons/empty.svg":  "",
 		"icons/fake.png":   svg,
 		"icons/media.gif":  "GIF89a",
@@ -107,13 +119,13 @@ func TestLoadReadsEveryField(t *testing.T) {
 
 func TestMapGroups(t *testing.T) {
 	t.Parallel()
-	// The example from the catalog decision.
+	// The first test and examples/catalog.yaml are the example that defined the mapping.
 	example := load(t, "../../../examples/catalog.yaml")
 	tests := []struct {
 		name                 string
 		claim, groups, tiers []string
 	}{
-		{"decision example", []string{"media", "foyer-tier-basic", "admin"}, []string{"media"}, []string{"basic"}},
+		{"groups, tiers and an unmapped group", []string{"media", "foyer-tier-basic", "admin"}, []string{"media"}, []string{"basic"}},
 		{"tiers in catalog order", []string{"foyer-tier-trusted", "foyer-tier-basic"}, nil, []string{"basic", "trusted"}},
 		{"tier name is not a group", []string{"basic"}, nil, nil},
 		{"names match exactly", []string{"Media", "media ", "foyer-tier-Basic"}, nil, nil},
@@ -179,6 +191,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"missing url", "    url: https://photos.example.test/app\n", "", `"photos": url`},
 		{"http url", "https://photos", "http://photos", `"photos": url`},
 		{"url without a host", "https://photos.example.test/app", "https:///app", `"photos": url`},
+		{"url with an impossible port", "photos.example.test/app", "photos.example.test:99999/app", `"photos": url`},
 		{"relative url", "https://photos.example.test/app", "/docs/photos", `"photos": url`},
 		{"script url", "https://photos.example.test/app", "javascript:alert(1)", `"photos": url`},
 		{"credentials in url", "https://photos", "https://user:pass@photos", `"photos": url`},
@@ -203,6 +216,8 @@ func TestLoadRefuses(t *testing.T) {
 		{"icon of another type", "icons/photos.png", "icons/media.gif", `"photos": icon`},
 		{"svg icon with another root", "icons/photos.png", "icons/page.svg", `"photos": icon`},
 		{"svg icon cut short", "icons/photos.png", "icons/cut.svg", `"photos": icon`},
+		{"svg icon with text before it", "icons/photos.png", "icons/text.svg", `"photos": icon`},
+		{"svg icon without a namespace", "icons/photos.png", "icons/bare.svg", `"photos": icon`},
 		{"empty svg icon", "icons/photos.png", "icons/empty.svg", `"photos": icon`},
 		{"png icon that is not a PNG", "icons/photos.png", "icons/fake.png", `"photos": icon`},
 
@@ -239,6 +254,30 @@ func TestLoadRefusesMissingAndEmptyFiles(t *testing.T) {
 	for _, yaml := range []string{"", "# nothing here\n"} {
 		if _, err := catalog.Load(write(t, yaml)); err == nil {
 			t.Errorf("Load accepted %q", yaml)
+		}
+	}
+}
+
+func TestLoadRefusesACatalogWithoutServices(t *testing.T) {
+	t.Parallel()
+	before, _, _ := strings.Cut(valid, "services:")
+	for _, yaml := range []string{"{}", "null", "---", "serviceGroups: {}\nservices: []", before} {
+		if _, err := catalog.Load(write(t, yaml)); err == nil {
+			t.Errorf("Load accepted %q", yaml)
+		}
+	}
+}
+
+func TestLoadAcceptsDocsLinksAndExportedIcons(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ old, new string }{
+		{"/docs/media-tv", "/docs/"},
+		{"/docs/media-tv", "/docs/media-tv/"},
+		{"/docs/media-tv", "/docs/media-tv#sign-in"},
+		{"icons/media.svg", "icons/tool.svg"},
+	} {
+		if _, err := catalog.Load(write(t, strings.Replace(valid, tt.old, tt.new, 1))); err != nil {
+			t.Errorf("%s: %v", tt.new, err)
 		}
 	}
 }
