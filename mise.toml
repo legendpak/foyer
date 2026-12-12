@@ -15,9 +15,9 @@ depends = ["install"]
 run = "scripts/build"
 
 [tasks."check:go"]
-description = "Vet, lint, test and vulnerability-check the Go module"
+description = "Check the Portal's imports, then vet, lint, test and vulnerability-check the Go module"
 dir = "backend"
-run = ["go vet ./...", "golangci-lint run ./...", "go test -race ./...", "govulncheck ./..."]
+run = ["../scripts/check-portal-imports", "go vet ./...", "golangci-lint run ./...", "go test -race ./...", "govulncheck ./..."]
 
 [tasks."check:frontend"]
 description = "Typecheck, lint and test the frontend"
