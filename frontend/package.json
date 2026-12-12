@@ -4,7 +4,8 @@
 	"type": "module",
 	"workspaces": [
 		"portal",
-		"admin"
+		"admin",
+		"packages/ui"
 	],
 	"scripts": {
 		"build": "bun run --filter '*' build",

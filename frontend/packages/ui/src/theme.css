@@ -1,0 +1,77 @@
+/* The global stylesheet of both apps. The order of these imports matters: UI SDK's
+   layer first, and its default look above Tailwind's reset and below its utilities. */
+@import '@ui-sdk/core/layer.css';
+@import 'tailwindcss';
+@import '@ui-sdk/core/web.css' layer(components);
+
+/* Tailwind skips node_modules, where the apps find this package. */
+@source '.';
+
+/* A theme is a block of --ui-* variables keyed by [data-theme]. */
+:root[data-theme='foyer'] {
+	--ui-background: light-dark(oklch(0.985 0.002 230), oklch(0.15 0.012 235));
+	--ui-foreground: light-dark(oklch(0.17 0.01 235), oklch(0.97 0.003 235));
+	--ui-muted: light-dark(oklch(0.95 0.005 230), oklch(0.195 0.014 235));
+	--ui-muted-foreground: light-dark(oklch(0.48 0.01 235), oklch(0.7 0.015 235));
+	--ui-border: light-dark(oklch(0.9 0.005 230), oklch(0.28 0.015 235));
+	--ui-input: light-dark(oklch(0.63 0.01 230), oklch(0.5 0.015 235));
+	--ui-primary: light-dark(oklch(0.5 0.1 215), oklch(0.8 0.13 210));
+	--ui-primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.15 0.012 235));
+	--ui-ring: light-dark(oklch(0.55 0.11 215), oklch(0.8 0.13 210));
+	--ui-ring-border: var(--ui-ring);
+	--ui-radius: 0.75rem;
+	/* iOS zooms the page when a field with smaller text takes focus. */
+	--ui-font-size: 1rem;
+
+	--foyer-header-height: calc(3.5rem + env(safe-area-inset-top));
+}
+
+/* Dark unless the Member chose otherwise. See color-scheme.ts. */
+:root {
+	color-scheme: dark;
+}
+:root[data-color-scheme='light'] {
+	color-scheme: light;
+}
+:root[data-color-scheme='system'] {
+	color-scheme: light dark;
+}
+
+/* The same tokens as Tailwind utilities, such as bg-muted and text-primary. */
+@theme inline {
+	--color-background: var(--ui-background);
+	--color-foreground: var(--ui-foreground);
+	--color-muted: var(--ui-muted);
+	--color-muted-foreground: var(--ui-muted-foreground);
+	--color-border: var(--ui-border);
+	--color-input: var(--ui-input);
+	--color-primary: var(--ui-primary);
+	--color-primary-foreground: var(--ui-primary-foreground);
+	--color-destructive: var(--ui-destructive);
+	--radius-ui: var(--ui-radius);
+	--font-sans: var(--ui-font-sans);
+	--font-mono: var(--ui-font-mono);
+}
+
+@layer base {
+	body {
+		background: var(--ui-background);
+		color: var(--ui-foreground);
+	}
+
+	/* SvelteKit hides its route announcer with a style attribute that the CSP allows by
+	   hash. These rules keep it hidden if that attribute ever changes. */
+	#svelte-announcer {
+		position: absolute;
+		overflow: hidden;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+/* Toasts sit below the header, so one never covers the menu button. */
+[data-slot='toast-region'][data-side='top'] {
+	margin-block-start: calc(var(--foyer-header-height) + 0.5rem);
+}

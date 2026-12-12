@@ -1,0 +1,33 @@
+{
+	"name": "@foyer/ui",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./color-scheme": "./src/color-scheme.ts",
+		"./csp-check": "./src/csp-check.ts",
+		"./shell": "./src/shell.ts",
+		"./theme.css": "./src/theme.css",
+		"./timeline": "./src/timeline.ts",
+		"./toast": "./src/toast.ts"
+	},
+	"scripts": {
+		"check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@lucide/svelte": "1.89.0",
+		"@ui-sdk/core": "0.1.0-beta.25",
+		"@ui-sdk/svelte": "0.1.0-beta.25",
+		"tailwindcss": "4.3.5"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "7.3.3",
+		"@testing-library/svelte": "5.4.2",
+		"happy-dom": "21.0.4",
+		"svelte": "5.60.2",
+		"svelte-check": "4.7.9",
+		"typescript": "6.0.3",
+		"vite": "8.4.2",
+		"vitest": "5.1.2"
+	}
+}

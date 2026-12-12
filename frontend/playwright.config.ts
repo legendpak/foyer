@@ -4,16 +4,31 @@ import { defineConfig, devices } from '@playwright/test';
 const portal = '127.0.0.1:18080';
 const admin = '127.0.0.1:18081';
 
+// WebKit runs only in CI, because Playwright's build doesn't start on every Linux.
+const browsers = {
+	chromium: devices['Desktop Chrome'],
+	firefox: devices['Desktop Firefox'],
+	...(process.env.CI ? { webkit: devices['Desktop Safari'] } : {}),
+};
+
 // The tests run against the Go binaries in ../bin, with the SPAs embedded.
 export default defineConfig({
 	testDir: 'e2e',
 	forbidOnly: !!process.env.CI,
 	reporter: process.env.CI ? [['github'], ['list']] : 'list',
-	use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
-	projects: [
-		{ name: 'portal', testMatch: 'portal.spec.ts', use: { baseURL: `http://${portal}` } },
-		{ name: 'admin', testMatch: 'admin.spec.ts', use: { baseURL: `http://${admin}` } },
-	],
+	use: { trace: 'retain-on-failure' },
+	projects: Object.entries(browsers).flatMap(([browser, device]) => [
+		{
+			name: `portal ${browser}`,
+			testIgnore: 'admin.spec.ts',
+			use: { ...device, baseURL: `http://${portal}` },
+		},
+		{
+			name: `admin ${browser}`,
+			testIgnore: 'portal.spec.ts',
+			use: { ...device, baseURL: `http://${admin}` },
+		},
+	]),
 	webServer: [
 		{
 			command: '../bin/portal',
