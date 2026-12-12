@@ -1,0 +1,29 @@
+# The Service catalog: one file, read by the Portal and Admin at startup.
+# docs/deployment.md describes every field.
+
+serviceGroups: # identity-provider groups that give access to services
+  media: {}
+  photos: {}
+
+trustTiers: # lowest first; may be empty
+  - tier: basic
+    group: foyer-tier-basic
+  - tier: trusted
+    group: foyer-tier-trusted
+
+services: # shown in this order
+  - id: media
+    name: Media server
+    description: Films and TV
+    icon: icons/media.svg
+    url: https://media.example.test
+    groups: [media]
+    links:
+      - { label: iPhone app, url: https://apps.example.test/media }
+      - { label: How to sign in on a TV, url: /docs/media-tv }
+    status: { check: public-applications_media }
+  - id: photos
+    name: Photos
+    icon: icons/photos.svg
+    url: https://photos.example.test
+    groups: [photos]
