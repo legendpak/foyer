@@ -1,0 +1,10 @@
+node_modules/
+.svelte-kit/
+/bin/
+/frontend/*/build/
+/frontend/test-results/
+/frontend/playwright-report/
+
+# SPA builds copied in for go:embed. The .gitkeep lets Go compile without them.
+/backend/cmd/*/dist/*
+!/backend/cmd/*/dist/.gitkeep

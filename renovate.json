@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "enabledManagers": ["github-actions", "gomod", "bun", "mise", "dockerfile"],
+  "osvVulnerabilityAlerts": true,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "The Go toolchain in mise.toml and the Containerfiles moves together",
+      "matchManagers": ["mise", "dockerfile"],
+      "matchDepNames": ["go", "docker.io/library/golang"],
+      "groupName": "go toolchain"
+    },
+    {
+      "description": "bun in mise.toml and the Containerfiles moves together",
+      "matchManagers": ["mise", "dockerfile"],
+      "matchDepNames": ["bun", "docker.io/oven/bun"],
+      "groupName": "bun"
+    },
+    {
+      "description": "typescript-eslint and SvelteKit set which TypeScript majors work, so a major needs a manual look",
+      "matchManagers": ["bun"],
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
