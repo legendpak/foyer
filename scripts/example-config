@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Writes a complete example configuration: examples/ plus newly generated secret
+# files. The apps start with it, but the systems it names don't exist.
+#
+# Usage: scripts/example-config <directory> [<path the apps see it at>]
+set -euo pipefail
+
+mkdir -p "$1"
+dir=$(cd "$1" && pwd)
+seen_at=${2:-$dir}
+cd "$(dirname "$0")/.."
+
+random() { head -c 32 /dev/urandom | base64; }
+
+mkdir -p "$dir/secrets"
+cp -R examples/. "$dir/"
+for name in portal-client-secret admin-client-secret session-keys encryption-keys portal-token \
+	idp-api-key media-api-key requests-api-key smtp-password; do
+	random >"$dir/secrets/$name"
+done
+printf 'X-Client-Id: foyer\nX-Client-Secret: %s\n' "$(random)" >"$dir/secrets/status-headers"
+for app in portal admin; do
+	content=$(<"examples/$app.env")
+	printf '%s\n' "${content//\/etc\/foyer/"$seen_at"}" >"$dir/$app.env"
+done

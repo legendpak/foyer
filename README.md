@@ -7,7 +7,9 @@ Foyer is a private member portal for the people who share a set of self-hosted s
 ```text
 frontend/   bun workspace: the Portal and Admin SvelteKit SPAs, and the Playwright tests in e2e/
 backend/    Go module: cmd/portal and cmd/admin, each serving its embedded SPA
-scripts/    build and image checks, run by mise tasks and CI
+docs/       deployment.md: what Foyer needs from whoever deploys it
+examples/   an example configuration and Service catalog
+scripts/    build and image checks for mise tasks and CI, and running an app locally
 ```
 
 ## Development
@@ -22,7 +24,14 @@ mise run check:frontend
 mise run check:e2e        # first: cd frontend && bunx playwright install --with-deps --only-shell chromium
 ```
 
-`bin/portal` listens on `FOYER_LISTEN` (default `:8080`) and `bin/admin` on `FOYER_UI_LISTEN` (default `:8081`). Each binary's `healthcheck` subcommand checks the server running at the same address.
+Both apps refuse to start without a complete, valid configuration. [docs/deployment.md](docs/deployment.md) describes it. `mise run build` writes an example one to `bin/example`, with newly generated secrets, and this runs an app with it:
+
+```sh
+scripts/run-example portal                        # on :8080
+scripts/run-example admin FOYER_UI_LISTEN=:9081   # overriding a variable
+```
+
+Each binary's `healthcheck` subcommand checks the server running at the address the app is configured to listen on.
 
 Build and check an image:
 

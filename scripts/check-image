@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks that an image meets the runtime contract: it runs as an arbitrary UID on
-# a read-only root filesystem, serves its SPA and passes its own healthcheck.
+# a read-only root filesystem, refuses to start without its configuration, and
+# with one serves its SPA and passes its own healthcheck.
 #
 # Usage: scripts/check-image <portal|admin> <image>
 # Set CONTAINER_ENGINE=podman to use podman instead of docker.
@@ -26,13 +27,28 @@ if ((code != 1)); then
 	exit 1
 fi
 
-container=$("$engine" run --detach "${hardening[@]}" --publish "127.0.0.1::$port" "$image")
+code=0
+"$engine" run --rm "${hardening[@]}" "$image" || code=$?
+if ((code != 1)); then
+	echo "starting without a configuration exited $code, want 1" >&2
+	exit 1
+fi
+
+config=$(mktemp -d)
+container=
 cleanup() {
 	status=$?
+	rm -rf "$config"
+	if [[ ! $container ]]; then return; fi
 	if ((status != 0)); then "$engine" logs "$container" >&2; fi
 	"$engine" rm --force "$container" >/dev/null
 }
 trap cleanup EXIT
+"$(dirname "$0")/example-config" "$config" /etc/foyer
+chmod -R a+rX "$config" # for the container's UID
+
+container=$("$engine" run --detach "${hardening[@]}" --publish "127.0.0.1::$port" \
+	--env-file "$config/$app.env" --volume "$config:/etc/foyer:ro" "$image")
 
 for _ in $(seq 20); do
 	if "$engine" exec "$container" "/$app" healthcheck; then

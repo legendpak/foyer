@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs a built app with the example configuration that scripts/build leaves in
+# bin/example. Further arguments override variables.
+#
+# Usage: scripts/run-example <portal|admin> [FOYER_NAME=value ...]
+set -euo pipefail
+cd "$(dirname "$0")/../bin"
+
+app=$1
+shift
+variables=()
+while IFS= read -r line; do
+	if [[ $line == FOYER_* ]]; then variables+=("$line"); fi
+done <"example/$app.env"
+exec env "${variables[@]}" "$@" "./$app"
