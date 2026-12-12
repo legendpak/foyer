@@ -20,5 +20,6 @@ for name in portal-client-secret admin-client-secret session-keys encryption-key
 done
 printf 'X-Client-Id: foyer\nX-Client-Secret: %s\n' "$(random)" >"$dir/secrets/status-headers"
 for app in portal admin; do
-	sed "s|/etc/foyer|$seen_at|" "examples/$app.env" >"$dir/$app.env"
+	content=$(<"examples/$app.env")
+	printf '%s\n' "${content//\/etc\/foyer/"$seen_at"}" >"$dir/$app.env"
 done

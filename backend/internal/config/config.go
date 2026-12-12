@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/legendpak/foyer/backend/internal/catalog"
@@ -152,10 +153,10 @@ func LoadAdmin(environ []string) (Admin, error) {
 	}
 	// Links need https. An http media URL is a private address that a Member's
 	// browser can't use, so it can't stand in for the public one.
-	if isHTTPS(cfg.Media.URL) {
-		cfg.MediaPublicURL = optional(e, "FOYER_MEDIA_PUBLIC_URL", cfg.Media.URL, parseHTTPSURL)
-	} else {
+	if strings.HasPrefix(cfg.Media.URL, "http://") {
 		cfg.MediaPublicURL = required(e, "FOYER_MEDIA_PUBLIC_URL", parseHTTPSURL)
+	} else {
+		cfg.MediaPublicURL = optional(e, "FOYER_MEDIA_PUBLIC_URL", cfg.Media.URL, parseHTTPSURL)
 	}
 	if e.anySet("FOYER_REQUESTS_URL", "FOYER_REQUESTS_API_KEY_FILE") {
 		api := loadAPI(e, "FOYER_REQUESTS_URL", "FOYER_REQUESTS_API_KEY_FILE")

@@ -119,7 +119,7 @@ func TestLoadReadsEveryField(t *testing.T) {
 
 func TestMapGroups(t *testing.T) {
 	t.Parallel()
-	// The first test and examples/catalog.yaml are the example that defined the mapping.
+	// The first case is the worked example the mapping was specified with.
 	example := load(t, "../../../examples/catalog.yaml")
 	tests := []struct {
 		name                 string
@@ -238,6 +238,9 @@ func TestLoadRefuses(t *testing.T) {
 			_, err := catalog.Load(write(t, strings.Replace(valid, tt.old, tt.new, 1)))
 			if err == nil {
 				t.Fatal("Load accepted the catalog")
+			}
+			if strings.Contains(err.Error(), "user:pass") {
+				t.Errorf("error = %q prints credentials", err)
 			}
 			if !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("error = %q, want it to name %q", err, tt.want)

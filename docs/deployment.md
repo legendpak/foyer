@@ -2,6 +2,8 @@
 
 This is what Foyer needs from whoever deploys it: listeners, configuration, secret files, the Service catalog and the identity provider's side. [GLOSSARY.md](../GLOSSARY.md) explains the terms. [examples/](../examples) holds a complete example for both apps.
 
+This is the contract for version 1, and parts of it aren't built yet. **Don't deploy Admin yet:** its UI has no sign-in and doesn't check the trusted networks.
+
 Both apps check their configuration at startup and refuse to start if anything is wrong. The error names the variable or catalog entry of each problem, and never shows a variable's value. The checks are local: the apps start while the identity provider, media server and other systems are down.
 
 ## Listeners

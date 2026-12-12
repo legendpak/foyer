@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -51,19 +52,22 @@ type trustTier struct {
 	Group string `yaml:"group"`
 }
 
-// Load reads the catalog file at path and the icon files next to it. A YAML
-// problem, such as an unknown field, is reported with its line. Otherwise the
-// error lists every invalid entry. If the catalog file can't be read, the error
+// Load reads the catalog file at path and the icon files next to it. YAML
+// problems, such as an unknown field, are reported first and on their own.
+// Otherwise the error lists every invalid entry. If the catalog file can't be read, the error
 // is an *fs.PathError.
 func Load(path string) (*Catalog, error) {
 	content, err := os.ReadFile(path) //nolint:gosec // The deployer chooses the path.
 	if err != nil {
 		return nil, err
 	}
-	// Checked first, because the YAML error would quote a plain text file, such
-	// as a secret file that path names by mistake.
+	// Checked first, because some YAML errors quote the content, and path may
+	// name a secret file by mistake.
 	var root yaml.Node
 	if err := yaml.Unmarshal(content, &root); err != nil {
+		if strings.Contains(err.Error(), "unknown anchor") {
+			return nil, errors.New("yaml: an alias, written *name, has no anchor")
+		}
 		return nil, err
 	}
 	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {

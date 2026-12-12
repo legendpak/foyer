@@ -111,8 +111,6 @@ func baseURL(value string, schemes ...string) (string, error) {
 	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"), nil
 }
 
-func isHTTPS(valid string) bool { return strings.HasPrefix(valid, "https://") }
-
 // originOf returns the scheme and host of a valid URL, or "" for "".
 func originOf(valid string) string {
 	u, err := url.Parse(valid)
@@ -177,8 +175,8 @@ func shareAddress(ui string, internal Endpoint) bool {
 	}
 	uiIP, errA := netip.ParseAddr(uiHost)
 	internalIP, errB := netip.ParseAddr(internalHost)
-	apart := errA == nil && errB == nil && !uiIP.IsUnspecified() && !internalIP.IsUnspecified() &&
-		uiIP.Unmap() != internalIP.Unmap()
+	uiIP, internalIP = uiIP.Unmap().WithZone(""), internalIP.Unmap().WithZone("")
+	apart := errA == nil && errB == nil && !uiIP.IsUnspecified() && !internalIP.IsUnspecified() && uiIP != internalIP
 	return !apart
 }
 

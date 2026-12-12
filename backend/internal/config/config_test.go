@@ -297,10 +297,14 @@ func TestPortalRefuses(t *testing.T) {
 		{name: "Admin URL with a path", variable: "FOYER_ADMIN_URL", value: "http://admin.example.test:8082/internal"},
 		{name: "Admin URL of another scheme", variable: "FOYER_ADMIN_URL", value: "https://admin.example.test:8082"},
 		{name: "relative socket path", variable: "FOYER_ADMIN_URL", value: "unix:admin.sock"},
+		{name: "short session key", variable: "FOYER_SESSION_KEYS_FILE", file: base64.StdEncoding.EncodeToString([]byte("short"))},
+		{name: "short token", variable: "FOYER_ADMIN_TOKEN_FILE", file: secret[:31]},
+		{name: "blank client secret", variable: "FOYER_OIDC_CLIENT_SECRET_FILE", file: "\n"},
 		{name: "several tokens", variable: "FOYER_ADMIN_TOKEN_FILE", file: secret + "\n" + secret + "x\n"},
 		{name: "catalog not there", variable: "FOYER_CATALOG_FILE", value: "/no/such/catalog.yaml"},
 		{name: "secret passed as the catalog path", variable: "FOYER_CATALOG_FILE", value: "/no/such/" + secret},
 		{name: "secret file passed as the catalog", variable: "FOYER_CATALOG_FILE", file: "hunter2\n"},
+		{name: "secret file that looks like a YAML alias", variable: "FOYER_CATALOG_FILE", file: "*hunter2\n"},
 		{name: "header file passed as the catalog", variable: "FOYER_CATALOG_FILE", file: "X-Client-Secret: " + secret + "\n"},
 		{name: "invalid catalog", variable: "FOYER_CATALOG_FILE", file: "services: [{id: media}]"},
 	}
@@ -354,6 +358,14 @@ func TestAdminRefuses(t *testing.T) {
 		{
 			name: "wildcard internal listener over the UI address", variable: "FOYER_INTERNAL_LISTEN", value: "tcp:[::]:8081",
 			also: map[string]string{"FOYER_UI_LISTEN": "127.0.0.1:8081"},
+		},
+		{
+			name: "IPv4-mapped wildcard UI address", variable: "FOYER_INTERNAL_LISTEN", value: "tcp:127.0.0.1:8081",
+			also: map[string]string{"FOYER_UI_LISTEN": "[::ffff:0.0.0.0]:8081"},
+		},
+		{
+			name: "one address with and without a zone", variable: "FOYER_INTERNAL_LISTEN", value: "tcp:[::1]:8081",
+			also: map[string]string{"FOYER_UI_LISTEN": "[::1%lo]:8081"},
 		},
 		{
 			name: "listeners that may be one address by name", variable: "FOYER_INTERNAL_LISTEN", value: "tcp:localhost:8081",
@@ -426,6 +438,16 @@ func TestEveryProblemIsReported(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to name %s", err, want)
 		}
+	}
+}
+
+func TestABadMediaURLIsOneProblem(t *testing.T) {
+	t.Parallel()
+	env := configtest.Example(t, "admin")
+	delete(env, "FOYER_MEDIA_URL")
+	delete(env, "FOYER_MEDIA_PUBLIC_URL")
+	if _, err := config.LoadAdmin(configtest.Environ(env)); err == nil || err.Error() != "FOYER_MEDIA_URL: is required" {
+		t.Errorf("error = %v, want only the one about FOYER_MEDIA_URL", err)
 	}
 }
 

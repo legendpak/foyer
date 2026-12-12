@@ -8,5 +8,8 @@ cd "$(dirname "$0")/../bin"
 
 app=$1
 shift
-mapfile -t variables < <(grep '^FOYER_' "example/$app.env")
+variables=()
+while IFS= read -r line; do
+	if [[ $line == FOYER_* ]]; then variables+=("$line"); fi
+done <"example/$app.env"
 exec env "${variables[@]}" "$@" "./$app"

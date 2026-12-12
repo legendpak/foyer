@@ -9,7 +9,7 @@ frontend/   bun workspace: the Portal and Admin SvelteKit SPAs, and the Playwrig
 backend/    Go module: cmd/portal and cmd/admin, each serving its embedded SPA
 docs/       deployment.md: what Foyer needs from whoever deploys it
 examples/   an example configuration and Service catalog
-scripts/    build and image checks, run by mise tasks and CI
+scripts/    build and image checks for mise tasks and CI, and running an app locally
 ```
 
 ## Development
