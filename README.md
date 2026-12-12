@@ -6,8 +6,9 @@ Foyer is a private member portal for the people who share a set of self-hosted s
 
 ```text
 frontend/   bun workspace: the Portal and Admin SvelteKit SPAs, and the Playwright tests in e2e/
-backend/    Go module: cmd/portal and cmd/admin, each serving its embedded SPA
-scripts/    build and image checks, run by mise tasks and CI
+backend/    Go module: cmd/portal and cmd/admin, each serving its embedded SPA.
+            Admin-only packages go in internal/admin, which the Portal may not import
+scripts/    the build, and the image and import checks, run by mise tasks and CI
 ```
 
 ## Development

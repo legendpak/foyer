@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fails if the Portal imports an Admin-only package, directly or through another
+# package. Admin-only packages live under backend/internal/admin.
+set -euo pipefail
+cd "$(dirname "$0")/../backend"
+
+admin_only="$(go list -m)/internal/admin"
+# Build constraints can differ between the platforms the images are built for.
+dependencies=$(for arch in amd64 arm64; do
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go list -deps ./cmd/portal || exit 1
+done | sort -u)
+
+if [[ -z $(go list "./internal/admin/..." 2>/dev/null) ]]; then
+	echo "No packages under $admin_only: update this check to where they moved." >&2
+	exit 1
+fi
+if found=$(grep -E "^$admin_only(/|\$)" <<<"$dependencies"); then
+	printf 'The Portal must not import Admin-only packages:\n%s\n' "$found" >&2
+	exit 1
+fi
