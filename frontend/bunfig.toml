@@ -1,0 +1,8 @@
+[install]
+# Release-age floor: only install versions published at least 1 day ago.
+minimumReleaseAge = 86400
+exact = true
+
+[run]
+# Run vite, vitest, playwright and the rest on bun, so nothing needs Node.
+bun = true
