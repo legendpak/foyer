@@ -3,13 +3,17 @@
 Throwaway. Lives only on the `prototype/onboarding-ux` branch and is never merged.
 It answers [Onboarding and dashboard UX on mobile](https://github.com/legendpak/foyer/issues/15).
 
-Three variants of the whole Portal, switchable with `?variant=A|B|C`, the arrows in the yellow pill, or `←`/`→`:
+Round 2, after the maintainer's review: dark by default, onboarding is the **checklist** only, services are
+links in a left Drawer sidebar, status is a Notice banner only, and the home page is media-forward.
+Two home-page variants, switchable with `?variant=A|B`, the arrows in the yellow pill, or `←`/`→`:
 
-| Key | Onboarding | Dashboard |
-| --- | --- | --- |
-| A · Card stepper | Centred card, step Progress above the title, buttons inside the card | Notices as banners, 2-column service tiles, a tile opens a Dialog |
-| B · Native screens | Full-bleed, Progress bar on top, big title, primary button pinned to the bottom | Bottom Tabs (Services / Status / Help), list rows open a bottom-sheet Drawer |
-| C · Checklist | Every step stays visible as a Timeline; the current one expands | Status first: one headline sentence, Notices as a Timeline, Collapsible rows |
+| Key | Home page |
+| --- | --- |
+| A · Shelves | Notice banner, then swipeable Carousel shelves: continue watching, recently added (Movies/Shows), your requests |
+| B · Stats first | Notice banner, your plays / watch time / requests for 7d·30d·All, a continue-watching card, a "new for you" poster grid, your requests |
+
+Rejected in round 1: card stepper and native-screen onboarding; tile, tab and status-first dashboards (see git history).
+Posters are generated placeholders with made-up titles.
 
 The ⚙ in the pill opens the stub state (new or existing Member, Invite state, in-app browser, passkey) and jumps to any screen.
 Everything is in memory; nothing talks to a backend. `/idp/*` is a stand-in for the identity provider's **stock** pages.

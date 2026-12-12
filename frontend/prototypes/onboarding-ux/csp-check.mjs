@@ -36,7 +36,7 @@ for (const [name, type] of Object.entries({ chromium, firefox, webkit })) {
 	r.adoptedSheets = await page.evaluate(() => document.adoptedStyleSheets.length);
 	r.violations.push(...(await page.evaluate(() => window.__csp)));
 
-	for (const v of name === 'chromium' ? ['A', 'B', 'C'] : ['A']) {
+	for (const v of name === 'chromium' ? ['A', 'B'] : ['A']) {
 		for (const s of screens) {
 			// Fresh document per screen: in-memory state resets, which is fine for screenshots.
 			await page.goto(`${base}${s}?variant=${v}`);

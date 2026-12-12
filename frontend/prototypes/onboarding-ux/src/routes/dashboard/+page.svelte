@@ -1,10 +1,10 @@
 <script>
-	import DashA from '#lib/dash/DashA.svelte';
-	import DashB from '#lib/dash/DashB.svelte';
-	import DashC from '#lib/dash/DashC.svelte';
+	import AppShell from '#lib/media/AppShell.svelte';
+	import HomeA from '#lib/dash/HomeA.svelte';
+	import HomeB from '#lib/dash/HomeB.svelte';
 	import { variant } from '#lib/proto.svelte.js';
-	const dashes = { A: DashA, B: DashB, C: DashC };
-	const Dash = $derived(dashes[variant()]);
+	const homes = { A: HomeA, B: HomeB };
+	const Home = $derived(homes[variant()]);
 </script>
 
-<Dash />
+<AppShell><Home /></AppShell>

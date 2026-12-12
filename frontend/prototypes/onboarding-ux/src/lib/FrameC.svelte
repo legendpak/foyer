@@ -20,7 +20,7 @@
 
 <main class="min-h-dvh bg-bg px-4 pt-safe pb-24">
 	<header class="py-5">
-		<p class="text-sm text-muted-fg">Foyer</p>
+		<p class="flex items-center gap-2 text-sm font-semibold text-muted-fg"><span class="grid size-6 place-items-center rounded-md bg-primary-soft text-xs font-black text-primary">F</span>Foyer</p>
 		<p class="text-2xl font-semibold">Hi {proto.memberName}</p>
 	</header>
 	{#if idx < 0}

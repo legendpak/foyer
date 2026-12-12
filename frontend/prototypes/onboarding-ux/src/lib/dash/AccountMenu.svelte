@@ -6,9 +6,9 @@
 	import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@ui-sdk/svelte/select';
 	import { Separator } from '@ui-sdk/svelte/separator';
 	import { go, proto } from '#lib/proto.svelte.js';
-	let scheme = $state('system');
+	let scheme = $state('dark');
 	$effect(() => {
-		if (scheme === 'system') delete document.documentElement.dataset.scheme;
+		if (scheme === 'dark') delete document.documentElement.dataset.scheme;
 		else document.documentElement.dataset.scheme = scheme;
 	});
 </script>
@@ -21,11 +21,11 @@
 		<PopoverTitle>{proto.memberName}</PopoverTitle>
 		<p data-slot="hint">Member · {proto.kind}</p>
 		<Separator />
-		<Select bind:value={scheme} items={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}>
+		<Select bind:value={scheme} items={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}>
 			<SelectLabel>Appearance</SelectLabel>
 			<SelectTrigger><SelectValue /></SelectTrigger>
 			<SelectContent>
-				<SelectItem value="system">System</SelectItem>
+				
 				<SelectItem value="light">Light</SelectItem>
 				<SelectItem value="dark">Dark</SelectItem>
 			</SelectContent>

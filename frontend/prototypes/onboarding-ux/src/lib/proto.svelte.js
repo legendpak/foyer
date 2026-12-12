@@ -14,10 +14,10 @@ export const proto = $state({
 	inviteState: /** @type {'valid'|'expired'|'used'} */ ('valid')
 });
 
+// Onboarding is always the checklist. Variants only change the home page.
 export const VARIANTS = /** @type {const} */ ({
-	A: 'Card stepper',
-	B: 'Native screens',
-	C: 'Checklist'
+	A: 'Shelves',
+	B: 'Stats first'
 });
 
 export function variant() {
@@ -45,13 +45,48 @@ export function steps() {
 	return proto.kind === 'existing' ? s.filter((x) => x.key !== 'media-password') : s;
 }
 
+// Sidebar links only: no per-service status on the home page.
 export const catalog = [
-	{ id: 'media', name: 'Media', blurb: 'Films and shows', url: 'https://media.example.test', status: 'up', apps: true },
-	{ id: 'requests', name: 'Requests', blurb: 'Ask for something new', url: 'https://requests.example.test', status: 'maintenance' },
-	{ id: 'photos', name: 'Photos', blurb: 'Shared albums', url: 'https://photos.example.test', status: 'up' },
-	{ id: 'files', name: 'Files', blurb: 'Shared drive', url: 'https://files.example.test', status: 'down' },
-	{ id: 'books', name: 'Books', blurb: 'E-books and audiobooks', url: 'https://books.example.test', status: 'unknown' }
+	{ id: 'media', name: 'Media', url: 'https://media.example.test', icon: 'tv' },
+	{ id: 'requests', name: 'Requests', url: 'https://requests.example.test', icon: 'inbox' },
+	{ id: 'photos', name: 'Photos', url: 'https://photos.example.test', icon: 'image' },
+	{ id: 'books', name: 'Books', url: 'https://books.example.test', icon: 'book' }
 ];
+
+// Media stubs. Made-up titles; posters are generated placeholders (no images, CSP-safe).
+export const continueWatching = [
+	{ id: 'c1', title: 'The Lantern Keepers', sub: 'S02 E04 · Low Tide', progress: 35, left: '23m left', kind: 'show' },
+	{ id: 'c2', title: 'Northbound', sub: 'Film · 2025', progress: 70, left: '31m left', kind: 'movie' },
+	{ id: 'c3', title: 'Glass Orchard', sub: 'S01 E08 · Frost', progress: 10, left: '48m left', kind: 'show' }
+];
+
+export const recentlyAdded = {
+	movies: [
+		{ id: 'm1', title: 'Northbound', added: '1d ago' },
+		{ id: 'm2', title: 'Paper Moons', added: '3d ago' },
+		{ id: 'm3', title: 'The Quiet Hour', added: '6d ago' },
+		{ id: 'm4', title: 'Saltwater', added: '9d ago' },
+		{ id: 'm5', title: 'Ember & Ash', added: '12d ago' }
+	],
+	shows: [
+		{ id: 's1', title: 'The Lantern Keepers', added: '1d ago', badge: '4 new' },
+		{ id: 's2', title: 'Glass Orchard', added: '1d ago', badge: '2 new' },
+		{ id: 's3', title: 'Harbour Lights', added: '4d ago', badge: '10 new' },
+		{ id: 's4', title: 'Midnight Signal', added: '8d ago' }
+	]
+};
+
+export const myRequests = [
+	{ id: 'r1', title: 'Paper Moons', state: 'available', when: 'Ready to watch' },
+	{ id: 'r2', title: 'Copper Coast', state: 'approved', when: 'Downloading' },
+	{ id: 'r3', title: 'The Long Field', state: 'pending', when: 'Waiting for approval' }
+];
+
+export const myStats = {
+	'7d': { plays: 6, watch: '7h 10m', requests: 1, added: 41 },
+	'30d': { plays: 23, watch: '26h 40m', requests: 3, added: 250 },
+	all: { plays: 412, watch: '391h', requests: 28, added: 4400 }
+};
 
 export const notices = [
 	{
@@ -65,11 +100,10 @@ export const notices = [
 	{
 		id: 2,
 		kind: 'incident',
-		title: 'Files is down',
-		body: "We're looking into it. Your files are safe.",
+		title: 'Photos is down',
+		body: "We're looking into it. Your photos are safe.",
 		ends: 'Tomorrow, 09:00',
-		services: ['files']
+		services: ['photos']
 	}
 ];
 
-export const STATUS_LABEL = { up: 'Working', down: 'Down', maintenance: 'Maintenance', unknown: 'Unknown' };
