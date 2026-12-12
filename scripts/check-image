@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Checks that an image meets the runtime contract: it runs as an arbitrary UID on
+# a read-only root filesystem, serves its SPA and passes its own healthcheck.
+#
+# Usage: scripts/check-image <portal|admin> <image>
+# Set CONTAINER_ENGINE=podman to use podman instead of docker.
+set -euo pipefail
+
+app=$1
+image=$2
+engine=${CONTAINER_ENGINE:-docker}
+
+case $app in
+portal) port=8080 title='<title>Foyer</title>' ;;
+admin) port=8081 title='<title>Foyer Admin</title>' ;;
+*) echo "unknown app: $app" >&2 && exit 2 ;;
+esac
+
+hardening=(--user 12345 --read-only --cap-drop ALL --security-opt no-new-privileges)
+
+if "$engine" run --rm "${hardening[@]}" "$image" healthcheck; then
+	echo "healthcheck passed with no server running" >&2
+	exit 1
+fi
+
+container=$("$engine" run --detach "${hardening[@]}" --publish "127.0.0.1::$port" "$image")
+cleanup() {
+	status=$?
+	if ((status != 0)); then "$engine" logs "$container" >&2; fi
+	"$engine" rm --force "$container" >/dev/null
+}
+trap cleanup EXIT
+
+for _ in $(seq 20); do
+	if "$engine" exec "$container" "/$app" healthcheck; then
+		healthy=1
+		break
+	fi
+	sleep 0.5
+done
+[[ ${healthy:-} ]] || { echo "healthcheck never passed" >&2 && exit 1; }
+
+address=$("$engine" port "$container" "$port/tcp")
+page=$(curl --fail --silent --show-error "http://$address/some/client/route")
+grep --quiet --fixed-strings "$title" <<<"$page" || { echo "the SPA was not served" >&2 && exit 1; }
+echo "$app image: healthy and serving its SPA as UID 12345 on a read-only root"

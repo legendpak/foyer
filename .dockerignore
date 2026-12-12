@@ -1,0 +1,7 @@
+*
+!backend
+!frontend
+backend/cmd/*/dist/*
+**/node_modules
+**/.svelte-kit
+frontend/*/build
