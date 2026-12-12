@@ -5,7 +5,9 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/bun.lock frontend/bunfig.toml ./
 COPY frontend/portal/package.json portal/
 COPY frontend/admin/package.json admin/
+COPY frontend/packages/ui/package.json packages/ui/
 RUN bun install --frozen-lockfile
+COPY frontend/packages packages
 COPY frontend/portal portal
 RUN cd portal && bun run build
 

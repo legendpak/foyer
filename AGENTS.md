@@ -17,6 +17,15 @@ Deployment, hostnames, secrets, identity-provider users, groups and OIDC clients
 
 The maintainer writes or approves every main interface: an API between apps, an HTTP API surface, or a Go interface at a seam. Agents draft a new interface in the pull request that implements it and call it out in the PR description. The maintainer approves it or gives feedback in that PR's review; it does not merge until approved.
 
+## Frontend
+
+Both apps share `frontend/packages/ui` (`@foyer/ui`), which wraps UI SDK (`@ui-sdk/svelte`). UI SDK is in beta and changes often, so read the docs of the installed version, not your memory of it. After `mise run install`, before you write or change UI:
+
+1. Follow the skill in `frontend/packages/ui/node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`, except its agent-ready and agent test steps: Foyer has no agent bridge.
+2. Read `frontend/packages/ui/node_modules/@ui-sdk/svelte/docs/llms.txt`, then only the pages it lists for the parts you use.
+
+Style with the theme's tokens in `frontend/packages/ui/src/theme.css`. Put a default wanted everywhere in a thin wrapper in `@foyer/ui`. Under the apps' Content-Security-Policy, inline scripts and `style` attributes in markup don't work.
+
 ## Vocabulary
 
 Use the terms in `GLOSSARY.md`.

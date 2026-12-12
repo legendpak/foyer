@@ -2,6 +2,7 @@ package spa_test
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,6 +90,60 @@ func TestHandlerRefusesOtherMethods(t *testing.T) {
 			handler.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), method, "/some/route", nil))
 			if res.Code != status {
 				t.Errorf("status = %d, want %d", res.Code, status)
+			}
+		})
+	}
+}
+
+func TestHandlerSendsContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
+	handler, err := spa.Handler(fstest.MapFS{
+		"200.html":                  {Data: []byte("<h1>app</h1>")},
+		"_app/immutable/start.1.js": {Data: []byte("start()")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	for _, path := range []string{"/", "/some/route", "/_app/immutable/start.1.js", "/_app/immutable/start.0.js"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = res.Body.Close() }()
+
+			policy := map[string]string{}
+			for directive := range strings.SplitSeq(res.Header.Get("Content-Security-Policy"), ";") {
+				name, sources, _ := strings.Cut(strings.TrimSpace(directive), " ")
+				policy[name] = sources
+			}
+			// The whole policy, so that neither a looser directive nor one that blocks the
+			// page's boot script (default-src or script-src) can slip in.
+			want := map[string]string{
+				"style-src":       "'self'",
+				"style-src-attr":  "'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='",
+				"img-src":         "'self' data:",
+				"font-src":        "'self'",
+				"connect-src":     "'self'",
+				"media-src":       "'self'",
+				"manifest-src":    "'self'",
+				"worker-src":      "'self'",
+				"frame-src":       "'none'",
+				"object-src":      "'none'",
+				"base-uri":        "'none'",
+				"form-action":     "'self'",
+				"frame-ancestors": "'none'",
+			}
+			if !maps.Equal(policy, want) {
+				t.Errorf("policy = %v, want %v", policy, want)
 			}
 		})
 	}

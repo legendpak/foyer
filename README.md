@@ -5,7 +5,8 @@ Foyer is a private member portal for the people who share a set of self-hosted s
 ## Layout
 
 ```text
-frontend/   bun workspace: the Portal and Admin SvelteKit SPAs, and the Playwright tests in e2e/
+frontend/   bun workspace: the Portal and Admin SvelteKit SPAs, their shared look in packages/ui,
+            and the Playwright tests in e2e/
 backend/    Go module: cmd/portal and cmd/admin, each serving its embedded SPA
 scripts/    build and image checks, run by mise tasks and CI
 ```
@@ -19,10 +20,12 @@ mise trust && mise install
 mise run build            # both SPAs, then both apps into bin/
 mise run check:go
 mise run check:frontend
-mise run check:e2e        # first: cd frontend && bunx playwright install --with-deps --only-shell chromium
+mise run check:e2e        # first: cd frontend && bunx playwright install --with-deps --only-shell chromium firefox
 ```
 
 `bin/portal` listens on `FOYER_LISTEN` (default `:8080`) and `bin/admin` on `FOYER_UI_LISTEN` (default `:8081`). Each binary's `healthcheck` subcommand checks the server running at the same address.
+
+Both apps serve `/csp-check`, a page that opens each kind of popup and lists what the Content-Security-Policy blocked. Playwright runs it in Chromium and Firefox, and in CI also in WebKit.
 
 Build and check an image:
 

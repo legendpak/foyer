@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="foyer">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!-- Without a nonce, UI SDK adds its CSS as constructed style sheets, which the CSP allows. -->
+		<meta property="csp-nonce" />
 		<title>Foyer</title>
 		%sveltekit.head%
 	</head>

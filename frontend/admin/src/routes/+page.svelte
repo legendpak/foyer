@@ -1,1 +1,1 @@
-<h1>Foyer Admin</h1>
+<h1 class="text-2xl font-semibold">Foyer Admin</h1>
