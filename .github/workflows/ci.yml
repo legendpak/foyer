@@ -92,6 +92,8 @@ jobs:
     if: github.repository == 'legendpak/foyer' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [go, frontend, e2e, image]
     strategy:
+      # One app's failure must not cancel the other's half-done publish.
+      fail-fast: false
       matrix:
         app: [portal, admin]
     runs-on: ubuntu-24.04
@@ -123,6 +125,8 @@ jobs:
     if: github.repository == 'legendpak/foyer' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [go, frontend, e2e, image]
     strategy:
+      # One app's failure must not cancel the other's half-done publish.
+      fail-fast: false
       matrix:
         app: [portal, admin]
     runs-on: ubuntu-24.04
@@ -138,8 +142,15 @@ jobs:
       - name: Refuse a tag without a verified signature
         run: |
           read -r type object < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object | "\(.type) \(.sha)"')
-          if [[ $type != tag ]] || [[ $(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq .verification.verified) != true ]]; then
-            echo "::error::$GITHUB_REF_NAME is not a signed tag that GitHub can verify"
+          if [[ $type != tag ]]; then
+            echo "::error::$GITHUB_REF_NAME is not a signed tag"
+            exit 1
+          fi
+          # The signature covers the tag's own name and target, so compare both:
+          # a signed tag object can be pushed under another name.
+          signed=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq '"\(.verification.verified) \(.tag) \(.object.sha)"')
+          if [[ $signed != "true $GITHUB_REF_NAME $GITHUB_SHA" ]]; then
+            echo "::error::$GITHUB_REF_NAME has no signature that GitHub can verify for this name and commit"
             exit 1
           fi
         env:
@@ -152,9 +163,7 @@ jobs:
         with:
           app: ${{ matrix.app }}
           token: ${{ github.token }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=raw,value=latest
+          tags: type=semver,pattern={{version}}
       - name: Attest the build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -179,3 +188,8 @@ jobs:
           sbom-path: sbom.spdx.json
           push-to-registry: true
           create-storage-record: false
+      # Last, so that latest never points at a release without its attestations.
+      - name: Move the latest tag
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}

@@ -17,12 +17,19 @@ const Fallback = "200.html"
 // Handler serves the files in build, and the Fallback page for every path that
 // has no file. It returns an error if build holds no Fallback page, so a binary
 // compiled without its frontend fails at startup instead of serving nothing.
+// Methods other than GET and HEAD get a 405, so that a call to a route the app
+// doesn't have can't pass for a success.
 func Handler(build fs.FS) (http.Handler, error) {
 	if _, err := fs.Stat(build, Fallback); err != nil {
 		return nil, fmt.Errorf("the SPA build is missing, build the frontend before the binary: %w", err)
 	}
 	files := http.FileServerFS(build)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		info, err := fs.Stat(build, name)
 		isFile := err == nil && !info.IsDir()

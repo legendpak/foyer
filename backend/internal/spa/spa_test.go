@@ -71,6 +71,28 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+func TestHandlerRefusesOtherMethods(t *testing.T) {
+	t.Parallel()
+	handler, err := spa.Handler(fstest.MapFS{"200.html": {Data: []byte("<h1>app</h1>")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for method, status := range map[string]int{
+		http.MethodHead:   http.StatusOK,
+		http.MethodPost:   http.StatusMethodNotAllowed,
+		http.MethodDelete: http.StatusMethodNotAllowed,
+	} {
+		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), method, "/some/route", nil))
+			if res.Code != status {
+				t.Errorf("status = %d, want %d", res.Code, status)
+			}
+		})
+	}
+}
+
 func TestHandlerRefusesMissingBuild(t *testing.T) {
 	t.Parallel()
 	if _, err := spa.Handler(fstest.MapFS{".gitkeep": {}}); err == nil {
